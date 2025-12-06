@@ -1,0 +1,226 @@
+{
+  "info": {
+    "name": "ShuftiPro KYC Integration API",
+    "description": "Complete API collection for ShuftiPro KYC verification with Face + Document verification (ID Card, Passport, Driving License)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "shuftipro-kyc-v1"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/health",
+          "host": ["{{BASE_URL}}"],
+          "path": ["health"]
+        },
+        "description": "Check server health and status"
+      },
+      "response": []
+    },
+    {
+      "name": "1. Create KYC Session - Basic",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userId\": \"user_12345\",\n  \"userEmail\": \"user@example.com\",\n  \"appLocale\": \"en\",\n  \"userCountry\": \"US\",\n  \"verificationMode\": \"any\"\n}"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/kyc/shufti/session",
+          "host": ["{{BASE_URL}}"],
+          "path": ["kyc", "shufti", "session"]
+        },
+        "description": "Create a basic KYC session with default settings (all document types supported)"
+      },
+      "response": []
+    },
+    {
+      "name": "2. Create KYC Session - ID Card Only",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userId\": \"user_12346\",\n  \"userEmail\": \"user2@example.com\",\n  \"appLocale\": \"en\",\n  \"userCountry\": \"GB\",\n  \"verificationMode\": \"image_only\",\n  \"documentConfig\": {\n    \"supportedTypes\": [\"id_card\"]\n  }\n}"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/kyc/shufti/session",
+          "host": ["{{BASE_URL}}"],
+          "path": ["kyc", "shufti", "session"]
+        },
+        "description": "Create KYC session that accepts only ID Card"
+      },
+      "response": []
+    },
+    {
+      "name": "3. Create KYC Session - Passport Only",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userId\": \"user_12347\",\n  \"userEmail\": \"user3@example.com\",\n  \"appLocale\": \"es\",\n  \"userCountry\": \"ES\",\n  \"verificationMode\": \"video_only\",\n  \"documentConfig\": {\n    \"supportedTypes\": [\"passport\"]\n  }\n}"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/kyc/shufti/session",
+          "host": ["{{BASE_URL}}"],
+          "path": ["kyc", "shufti", "session"]
+        },
+        "description": "Create KYC session that accepts only Passport"
+      },
+      "response": []
+    },
+    {
+      "name": "4. Create KYC Session - All Document Types",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userId\": \"user_12348\",\n  \"userEmail\": \"user4@example.com\",\n  \"appLocale\": \"fr\",\n  \"userCountry\": \"FR\",\n  \"verificationMode\": \"any\",\n  \"documentConfig\": {\n    \"supportedTypes\": [\"id_card\", \"passport\", \"driving_license\"]\n  }\n}"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/kyc/shufti/session",
+          "host": ["{{BASE_URL}}"],
+          "path": ["kyc", "shufti", "session"]
+        },
+        "description": "Create KYC session with all document types (ID Card, Passport, Driving License)"
+      },
+      "response": []
+    },
+    {
+      "name": "5. Get Status by Reference",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/kyc/shufti/status/{{REFERENCE}}",
+          "host": ["{{BASE_URL}}"],
+          "path": ["kyc", "shufti", "status", "{{REFERENCE}}"]
+        },
+        "description": "Get verification status by reference ID"
+      },
+      "response": []
+    },
+    {
+      "name": "6. Check User Validated",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/kyc/shufti/user/{{USER_ID}}/validated",
+          "host": ["{{BASE_URL}}"],
+          "path": ["kyc", "shufti", "user", "{{USER_ID}}", "validated"]
+        },
+        "description": "Check if a user has been validated"
+      },
+      "response": []
+    },
+    {
+      "name": "7. Webhook Simulation (Testing)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "signature",
+            "value": "{{WEBHOOK_SIGNATURE}}",
+            "description": "HMAC-SHA256 signature of the request body"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reference\": \"ref-1733523000000-abc123\",\n  \"event\": \"verification.accepted\",\n  \"verification_data\": {\n    \"document\": {\n      \"name\": {\n        \"first_name\": \"John\",\n        \"last_name\": \"Doe\",\n        \"full_name\": \"John Doe\"\n      },\n      \"country\": \"US\",\n      \"document_type\": \"id_card\",\n      \"document_number\": \"123456789\",\n      \"dob\": \"1990-01-01\"\n    },\n    \"face\": {\n      \"proof\": \"verified\"\n    }\n  },\n  \"verification_result\": \"1\",\n  \"declined_reason\": \"\"\n}"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/kyc/shufti/webhook",
+          "host": ["{{BASE_URL}}"],
+          "path": ["kyc", "shufti", "webhook"]
+        },
+        "description": "Simulate webhook from ShuftiPro (for testing)"
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "BASE_URL",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "REFERENCE",
+      "value": "ref-1733523000000-abc123",
+      "type": "string",
+      "description": "Replace with actual reference from session creation"
+    },
+    {
+      "key": "USER_ID",
+      "value": "user_12345",
+      "type": "string",
+      "description": "Replace with actual user ID"
+    },
+    {
+      "key": "WEBHOOK_SIGNATURE",
+      "value": "compute_hmac_sha256_of_body_with_secret_key",
+      "type": "string",
+      "description": "Compute HMAC-SHA256 signature using your SECRET_KEY"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Add any pre-request scripts here"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Add test scripts here",
+          "pm.test('Status code is 200', function () {",
+          "    pm.response.to.have.status(200);",
+          "});",
+          "",
+          "// Auto-save reference for next requests",
+          "if (pm.response.json().reference) {",
+          "    pm.collectionVariables.set('REFERENCE', pm.response.json().reference);",
+          "}"
+        ]
+      }
+    }
+  ]
+}
+
