@@ -33,9 +33,11 @@
             box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
             padding: 30px;
             width: 90%;
+            max-width: 600px;
             overflow: hidden;
             box-sizing: border-box;
             position: relative;
+            margin: 0 auto;
         }
         
         #formCard {
@@ -174,7 +176,112 @@
 
         .loading {
             text-align: center;
-            padding: 20px;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 400px;
+            width: 100%;
+        }
+        
+        .loading-spinner {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            width: 100%;
+        }
+        
+        .session-data {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 0;
+            width: 90%;
+            max-width: 600px;
+            margin: 0 auto 20px auto;
+            display: none;
+            overflow: hidden;
+        }
+        
+        .session-data:not(.hidden) {
+            display: block;
+        }
+        
+        .session-banner {
+            background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+            padding: 15px 30px;
+            color: #155724;
+            font-weight: 500;
+            font-size: 0.95rem;
+            border-bottom: 1px solid #c3e6cb;
+        }
+        
+        .session-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0;
+            padding: 25px 30px;
+        }
+        
+        .data-item {
+            padding: 15px 15px 15px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        
+        .data-item:nth-child(odd) {
+            border-right: 1px solid #f0f0f0;
+            padding-right: 20px;
+        }
+        
+        .data-item:nth-child(even) {
+            padding-left: 20px;
+        }
+        
+        .data-item:nth-last-child(-n+2) {
+            border-bottom: none;
+        }
+        
+        .data-item strong {
+            display: block;
+            color: #667eea;
+            margin-bottom: 8px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .data-item span {
+            color: #333;
+            font-size: 0.95rem;
+            word-break: break-word;
+            line-height: 1.5;
+        }
+        
+        .field-error {
+            color: #dc3545;
+            font-size: 0.8rem;
+            margin-top: 5px;
+            display: none;
+        }
+        
+        .field-error.show {
+            display: block;
+        }
+        
+        .form-group.has-error input,
+        .form-group.has-error select {
+            border-color: #dc3545;
+        }
+        
+        @media (max-width: 768px) {
+            .loading {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
         }
 
         .spinner {
@@ -184,7 +291,7 @@
             width: 40px;
             height: 40px;
             animation: spin 1s linear infinite;
-            margin: 0 auto;
+            margin: 0;
         }
 
         @keyframes spin {
@@ -232,6 +339,19 @@
                 font-size: 0.8rem;
                 padding: 10px;
             }
+            
+            .session-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .data-item:nth-child(odd) {
+                border-right: none;
+                padding-right: 0;
+            }
+            
+            .data-item:nth-child(even) {
+                padding-left: 0;
+            }
         }
     </style>
 </head>
@@ -258,11 +378,13 @@
                 <div class="form-group">
                     <label for="userId">User ID *</label>
                     <input type="text" id="userId" name="userId" required placeholder="e.g., user_12345">
+                    <div class="field-error" id="userIdError"></div>
                 </div>
 
                 <div class="form-group">
                     <label for="userEmail">Email Address *</label>
                     <input type="email" id="userEmail" name="userEmail" required placeholder="user@example.com">
+                    <div class="field-error" id="userEmailError"></div>
                 </div>
 
                 <div class="form-group">
@@ -514,6 +636,7 @@
                         <option value="ZM">Zambia</option>
                         <option value="ZW">Zimbabwe</option>
                     </select>
+                    <div class="field-error" id="userCountryError"></div>
                 </div>
 
                 <div class="form-group">
@@ -527,12 +650,11 @@
 
                 <div class="form-group">
                     <label for="documentTypes">Allowed Document Types</label>
-                    <select id="documentTypes" name="documentTypes" multiple size="3" style="height: auto;">
+                    <select id="documentTypes" name="documentTypes">
                         <option value="id_card" selected>ID Card</option>
-                        <option value="passport" selected>Passport</option>
-                        <option value="driving_license" selected>Driving License</option>
+                        <option value="passport">Passport</option>
+                        <option value="driving_license">Driving License</option>
                     </select>
-                    <small style="color: #666; font-size: 0.75rem; display: block; margin-top: 4px;">Hold Ctrl/Cmd to select multiple</small>
                 </div>
 
                 <div class="form-group">
@@ -659,38 +781,49 @@
                     </button>
                 </div> -->
             </form>
-             <!-- Error Message (below card) -->
-        <div id="errorMessage" class="error-message hidden" style="background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb;"></div>
-
-        <!-- Loading Card -->
-        <div class="card hidden" id="loadingCard">
-            <div class="loading">
-                <div class="spinner"></div>
-                <p style="margin-top: 15px; color: #666;">Creating verification session...</p>
-            </div>
-        </div>
         </div>
 
         <!-- Error Message (below card) -->
         <div id="errorMessage" class="error-message hidden" style="background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb;"></div>
 
-        <!-- Loading Card -->
-        <div class="card hidden" id="loadingCard">
-            <div class="loading">
-                <div class="spinner"></div>
-                <p style="margin-top: 15px; color: #666;">Creating verification session...</p>
+        <!-- Session Data Card (Always Visible) -->
+        <div class="session-data hidden" id="sessionData">
+            <div class="session-banner">
+                🎉 New verification session created successfully!
+            </div>
+            <div class="session-grid">
+                <div class="data-item">
+                    <strong>Reference:</strong>
+                    <span id="sessionReference">-</span>
+                </div>
+                <div class="data-item">
+                    <strong>Status:</strong>
+                    <span id="sessionStatus">-</span>
+                </div>
+                <div class="data-item">
+                    <strong>User ID:</strong>
+                    <span id="sessionUserId">-</span>
+                </div>
+                <div class="data-item">
+                    <strong>Email:</strong>
+                    <span id="sessionEmail">-</span>
+                </div>
             </div>
         </div>
 
-        <!-- Status Card -->
-        <div class="card hidden" id="statusCard">
-            <div id="statusMessage"></div>
-            <div id="statusInfo" class="info-grid"></div>
+        <!-- Loading Card -->
+        <div class="card hidden" id="loadingCard">
+            <div class="loading">
+                <div class="loading-spinner">
+                    <div class="spinner"></div>
+                    <p style="margin-top: 20px; color: #666;">Complete Your Verification</p>
+                </div>
+            </div>
         </div>
 
         <!-- iframe Card -->
         <div class="card hidden" id="iframeCard">
-            <h2 style="margin-bottom: 20px; color: #333;">Complete Your Verification</h2>
+            <h2 style="margin-bottom: 20px; color: #333; text-align: center;">Complete Your Verification</h2>
             <div class="iframe-container">
                 <iframe id="kycIframe" title="KYC Verification"></iframe>
             </div>
@@ -701,12 +834,10 @@
         const form = document.getElementById('kycForm');
         const formCard = document.getElementById('formCard');
         const loadingCard = document.getElementById('loadingCard');
-        const statusCard = document.getElementById('statusCard');
         const iframeCard = document.getElementById('iframeCard');
-        const statusMessage = document.getElementById('statusMessage');
-        const statusInfo = document.getElementById('statusInfo');
         const kycIframe = document.getElementById('kycIframe');
         const errorMessage = document.getElementById('errorMessage');
+        const sessionData = document.getElementById('sessionData');
 
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -714,9 +845,9 @@
             // Get form data
             const formData = new FormData(form);
             
-            // Get selected document types
+            // Get selected document type
             const documentTypesSelect = document.getElementById('documentTypes');
-            const selectedDocTypes = Array.from(documentTypesSelect.selectedOptions).map(opt => opt.value);
+            const selectedDocType = documentTypesSelect.value;
             
             const data = {
                 userId: formData.get('userId'),
@@ -725,17 +856,30 @@
                 userCountry: formData.get('userCountry'),
                 verificationMode: formData.get('verificationMode') || 'any',
                 documentConfig: {
-                    supportedTypes: selectedDocTypes.length > 0 ? selectedDocTypes : ['id_card', 'passport', 'driving_license']
+                    supportedTypes: [selectedDocType]
                 }
             };
 
-            // Hide error message
+            // Hide error messages
             errorMessage.classList.add('hidden');
+            document.querySelectorAll('.field-error').forEach(el => {
+                el.classList.remove('show');
+                el.textContent = '';
+            });
+            document.querySelectorAll('.form-group').forEach(el => {
+                el.classList.remove('has-error');
+            });
+            
+            // Populate and show session data
+            document.getElementById('sessionUserId').textContent = data.userId || '-';
+            document.getElementById('sessionEmail').textContent = data.userEmail || '-';
+            document.getElementById('sessionReference').textContent = 'Creating...';
+            document.getElementById('sessionStatus').textContent = 'Processing...';
+            sessionData.classList.remove('hidden');
             
             // Show loading
             formCard.classList.add('hidden');
             loadingCard.classList.remove('hidden');
-            statusCard.classList.add('hidden');
             iframeCard.classList.add('hidden');
 
             try {
@@ -750,67 +894,67 @@
 
                 const result = await response.json();
 
+                // Update session data with response
+                if (result.reference) {
+                    document.getElementById('sessionReference').textContent = result.reference;
+                }
+                if (result.status) {
+                    document.getElementById('sessionStatus').textContent = result.status;
+                }
+
                 // Hide loading
                 loadingCard.classList.add('hidden');
 
                 if (response.ok) {
-                    // Show status
-                    statusCard.classList.remove('hidden');
-
-                    let statusClass = 'status-info';
-                    let statusText = '';
-
-                    if (result.alreadyValidated) {
-                        statusClass = 'status-success';
-                        statusText = '✅ User is already validated! No need to verify again.';
-                    } else if (result.alreadyHasActive) {
-                        statusClass = 'status-info';
-                        statusText = '📋 An active verification session already exists. Reusing it.';
-                    } else {
-                        statusClass = 'status-success';
-                        statusText = '🎉 New verification session created successfully!';
-                    }
-
-                    statusMessage.innerHTML = `<div class="status-box ${statusClass}">${statusText}</div>`;
-
-                    // Show info
-                    statusInfo.innerHTML = `
-                        <div class="info-item">
-                            <strong>Reference:</strong>
-                            ${result.reference}
-                        </div>
-                        <div class="info-item">
-                            <strong>Status:</strong>
-                            ${result.status}
-                        </div>
-                        <div class="info-item">
-                            <strong>User ID:</strong>
-                            ${data.userId}
-                        </div>
-                        <div class="info-item">
-                            <strong>Email:</strong>
-                            ${data.userEmail}
-                        </div>
-                    `;
-
                     // Show iframe if verification URL exists
                     if (result.verificationUrl && !result.alreadyValidated) {
+                        formCard.classList.add('hidden');
                         iframeCard.classList.remove('hidden');
                         kycIframe.src = result.verificationUrl;
+                        // Keep session data visible
+                        sessionData.classList.remove('hidden');
+                    } else if (result.alreadyValidated) {
+                        // User already validated - show form with message
+                        formCard.classList.remove('hidden');
+                        sessionData.classList.add('hidden');
+                        errorMessage.textContent = '✅ User is already validated! No need to verify again.';
+                        errorMessage.style.background = '#d4edda';
+                        errorMessage.style.color = '#155724';
+                        errorMessage.style.border = '1px solid #c3e6cb';
+                        errorMessage.classList.remove('hidden');
+                    } else {
+                        // Active session exists - show iframe
+                        formCard.classList.add('hidden');
+                        iframeCard.classList.remove('hidden');
+                        // Keep session data visible
+                        sessionData.classList.remove('hidden');
+                        if (result.verificationUrl) {
+                            kycIframe.src = result.verificationUrl;
+                        }
                     }
                 } else {
                     // Hide loading, show form
                     loadingCard.classList.add('hidden');
                     formCard.classList.remove('hidden');
+                    sessionData.classList.add('hidden');
                     
-                    // Show error below card
-                    errorMessage.textContent = `❌ Error: ${result.error || 'Failed to create verification session'}`;
-                    errorMessage.classList.remove('hidden');
+                    // Show inline error if it's a validation error
+                    const errorMsg = result.error || 'Failed to create verification session';
+                    if (errorMsg.includes('userCountry')) {
+                        document.getElementById('userCountryError').textContent = '❌ Please select a country';
+                        document.getElementById('userCountryError').classList.add('show');
+                        document.getElementById('userCountry').parentElement.classList.add('has-error');
+                    } else {
+                        // Show error below card for other errors
+                        errorMessage.textContent = `❌ Error: ${errorMsg}`;
+                        errorMessage.classList.remove('hidden');
+                    }
                 }
             } catch (error) {
                 // Hide loading, show form
                 loadingCard.classList.add('hidden');
                 formCard.classList.remove('hidden');
+                sessionData.classList.add('hidden');
 
                 // Show error below card
                 errorMessage.textContent = `❌ Network Error: ${error.message}`;
@@ -820,4 +964,5 @@
     </script>
 </body>
 </html>
+
 

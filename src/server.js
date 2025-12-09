@@ -89,15 +89,116 @@ app.post('/kyc/shufti/webhook', async (req, res) => {
     const rawBodyString = req.body.toString('utf8');
     
     // Get signature from headers (try multiple possible header names)
+    // ShuftiPro documentation says it's in the 'signature' header (lowercase)
     const signatureHeader = 
+      req.headers['signature'] ||         // Official header from ShuftiPro docs
+      req.headers['sp_signature'] ||      // Alternative format
       req.headers['x-signature'] || 
-      req.headers['signature'] ||
       req.headers['x-shufti-signature'] ||
+      req.headers['authorization'] ||
       '';
 
-    if (!signatureHeader) {
-      console.error('[Server] No signature header found in webhook');
-      return res.status(403).json({ ok: false, error: 'Missing signature' });
+    // Log all headers for debugging (only if signature verification is enabled)
+    if (process.env.SKIP_SIGNATURE_VERIFICATION !== 'true') {
+      console.log('[Server] Webhook headers:', JSON.stringify(req.headers, null, 2));
+      console.log('[Server] Signature header:', signatureHeader);
+      console.log('[Server] Available signature headers:', {
+        signature: req.headers['signature'],
+        sp_signature: req.headers['sp_signature'],
+        'x-signature': req.headers['x-signature']
+      });
+      console.log('[Server] Raw body (first 500 chars):', rawBodyString.substring(0, 500));
+      
+      if (!signatureHeader) {
+        console.error('[Server] No signature header found in webhook');
+        console.error('[Server] Available headers:', Object.keys(req.headers).join(', '));
+      }
+      
+      // Save to file for offline testing
+      const fs = require('fs');
+      const path = require('path');
+      
+      // Parse webhook payload for structured logging
+      let parsedPayload = null;
+      try {
+        parsedPayload = JSON.parse(rawBodyString);
+      } catch (e) {
+        parsedPayload = { error: 'Failed to parse JSON' };
+      }
+      
+      const debugData = {
+        timestamp: new Date().toISOString(),
+        
+        // Webhook metadata
+        reference: parsedPayload?.reference || 'N/A',
+        event: parsedPayload?.event || 'N/A',
+        email: parsedPayload?.email || 'N/A',
+        country: parsedPayload?.country || 'N/A',
+        
+        // User data (will be filled after DB lookup)
+        userId: 'Pending DB lookup',
+        
+        // Verification data
+        verificationData: parsedPayload?.verification_data || null,
+        
+        // Document data (if present)
+        documentData: {
+          name: parsedPayload?.verification_data?.document?.name || null,
+          dob: parsedPayload?.verification_data?.document?.dob || null,
+          documentType: parsedPayload?.verification_data?.document?.document_type || null,
+          documentNumber: parsedPayload?.verification_data?.document?.document_number || null,
+          expiryDate: parsedPayload?.verification_data?.document?.expiry_date || null,
+          issueDate: parsedPayload?.verification_data?.document?.issue_date || null
+        },
+        
+        // Face verification data (if present)
+        faceData: parsedPayload?.verification_data?.face || null,
+        
+        // Address data (if present)
+        addressData: parsedPayload?.verification_data?.address || null,
+        
+        // Signature verification
+        signatureReceived: signatureHeader,
+        signatureVerified: false, // Will be updated after verification
+        
+        // Request details
+        headers: req.headers,
+        rawBody: rawBodyString,
+        bodyLength: rawBodyString.length,
+        fullPayload: parsedPayload,
+        
+        // Environment (masked for security)
+        CLIENT_ID: process.env.SHUFTI_CLIENT_ID?.substring(0, 10) + '...',
+        SECRET_KEY_PREFIX: process.env.SHUFTI_SECRET_KEY?.substring(0, 10) + '...'
+      };
+      
+      // Save to logs directory (standard log format)
+      const logDir = path.join(__dirname, '../logs/kyc/webhooks');
+      if (!fs.existsSync(logDir)) {
+        fs.mkdirSync(logDir, { recursive: true });
+      }
+      
+      // Use date-based log file (append mode)
+      const dateStr = new Date().toISOString().split('T')[0];
+      const filename = `${dateStr}.log`;
+      const filepath = path.join(logDir, filename);
+      
+      // Format as single-line log entry
+      const logEntry = JSON.stringify({
+        timestamp: debugData.timestamp,
+        reference: debugData.reference,
+        event: debugData.event,
+        userId: debugData.userId,
+        email: debugData.email,
+        country: debugData.country,
+        documentType: debugData.documentData?.documentType,
+        signatureReceived: debugData.signatureReceived?.substring(0, 16) + '...',
+        bodyLength: debugData.bodyLength,
+        fullData: debugData // Include full data for debugging
+      }) + '\n';
+      
+      fs.appendFileSync(filepath, logEntry);
+      console.log(`[Server] Webhook logged to ${filepath}`);
     }
 
     // Handle webhook
@@ -105,6 +206,36 @@ app.post('/kyc/shufti/webhook', async (req, res) => {
       rawBodyString,
       signatureHeader
     });
+
+    // Log processing result (append to same date-based log file)
+    if (process.env.SKIP_SIGNATURE_VERIFICATION !== 'true' && result) {
+      try {
+        const fs = require('fs');
+        const path = require('path');
+        const parsedPayload = JSON.parse(rawBodyString);
+        
+        const logDir = path.join(__dirname, '../logs/kyc/webhooks');
+        const dateStr = new Date().toISOString().split('T')[0];
+        const filepath = path.join(logDir, `${dateStr}.log`);
+        
+        // Append processing result
+        const resultEntry = JSON.stringify({
+          timestamp: new Date().toISOString(),
+          reference: parsedPayload?.reference,
+          event: parsedPayload?.event,
+          userId: result.userId || 'N/A',
+          processingStatus: result.ok ? 'success' : 'failed',
+          signatureVerified: result.ok,
+          skipped: result.skipped || false,
+          skipReason: result.reason || null,
+          error: result.error || null
+        }) + '\n';
+        
+        fs.appendFileSync(filepath, resultEntry);
+      } catch (e) {
+        console.error('[Server] Failed to log webhook processing result:', e.message);
+      }
+    }
 
     if (result.ok) {
       res.json({ ok: true, reference: result.reference, event: result.event });
@@ -122,12 +253,46 @@ app.post('/kyc/shufti/webhook', async (req, res) => {
 });
 
 /**
- * Get KYC status by reference
+ * Get KYC status by reference (from database)
+ * Optional query parameter: ?from_api=true to get status directly from ShuftiPro API
  */
 app.get('/kyc/shufti/status/:reference', async (req, res) => {
   try {
     const reference = req.params.reference;
+    const fromApi = req.query.from_api === 'true' || req.query.from_api === '1';
+
+    // If from_api is requested, get status directly from ShuftiPro API
+    if (fromApi) {
+      try {
+        const apiStatus = await ShuftiProKyc.getStatusFromShuftiPro(reference);
+        
+        return res.json({
+          reference,
+          status: apiStatus.event || apiStatus.status || 'unknown',
+          source: 'shuftipro_api',
+          data: apiStatus,
+          timestamp: new Date().toISOString()
+        });
+      } catch (error) {
+        console.error('[Server] Get status from API error:', error);
+        
+        // If API call fails, fall back to database if it's not a 404
+        if (error.message && error.message.includes('not found')) {
+          return res.status(404).json({ 
+            error: 'Reference not found in ShuftiPro',
+            reference 
+          });
+        }
+        
+        // For other errors, try database as fallback
+        console.log('[Server] Falling back to database after API error');
+      }
+    }
+
+    // Get status from database (default behavior)
     const record = await ShuftiProKyc.getRecordByReference(reference);
+    console.log("All data ")
+    console.log(record);
     
     if (!record.meta) {
       return res.status(404).json({ error: 'Reference not found' });
@@ -139,11 +304,268 @@ app.get('/kyc/shufti/status/:reference', async (req, res) => {
       lastEvent: record.meta.lastEvent,
       lastEventAt: record.meta.lastEventAt,
       userId: record.meta.userId,
-      verificationUrl: record.meta.verificationUrl
+      verificationUrl: record.meta.verificationUrl,
+      source: 'database'
     });
   } catch (error) {
     console.error('[Server] Get status error:', error);
-    res.status(500).json({ error: error.message });
+    
+    // Handle AggregateError (common with database connection issues)
+    let errorMessage = 'Database connection error';
+    if (error.name === 'AggregateError' && error.errors && error.errors.length > 0) {
+      const firstError = error.errors[0];
+      errorMessage = firstError?.message || firstError?.code || 'Database connection failed';
+      console.error('[Server] AggregateError details:', error.errors);
+    } else if (error.message) {
+      errorMessage = error.message;
+    } else if (error.toString) {
+      errorMessage = error.toString();
+    }
+    
+    // Check if it's a connection error
+    if (errorMessage.includes('ECONNREFUSED') || errorMessage.includes('connect') || errorMessage.includes('Unable to connect')) {
+      errorMessage = 'Database is not accessible. Please ensure ScyllaDB is running.';
+    }
+    
+    res.status(500).json({ 
+      error: errorMessage,
+      details: process.env.NODE_ENV === 'development' ? {
+        type: error.name,
+        message: error.message,
+        stack: error.stack
+      } : undefined
+    });
+  }
+});
+
+/**
+ * Get KYC status directly from ShuftiPro API
+ * This endpoint always fetches the latest status from ShuftiPro API
+ */
+app.get('/kyc/shufti/status/:reference/api', async (req, res) => {
+  try {
+    const reference = req.params.reference;
+    const apiStatus = await ShuftiProKyc.getStatusFromShuftiPro(reference);
+    
+    res.json({
+      reference,
+      status: apiStatus.event || apiStatus.status || 'unknown',
+      source: 'shuftipro_api',
+      data: apiStatus,
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('[Server] Get status from API error:', error);
+    
+    let errorMessage = 'Failed to get status from ShuftiPro API';
+    let statusCode = 500;
+    
+    if (error.message) {
+      errorMessage = error.message;
+      
+      // Handle 404 specifically
+      if (error.message.includes('not found')) {
+        statusCode = 404;
+      }
+    }
+    
+    res.status(statusCode).json({ 
+      error: errorMessage,
+      reference: req.params.reference,
+      details: process.env.NODE_ENV === 'development' ? {
+        type: error.name,
+        message: error.message,
+        stack: error.stack
+      } : undefined
+    });
+  }
+});
+
+/**
+ * Query sessions from database with filters
+ * Query Parameters:
+ * - userId: Filter by user ID
+ * - reference: Filter by reference ID
+ * - dateFrom: Filter by date from (ISO date string)
+ * - dateTo: Filter by date to (ISO date string)
+ * - status: Filter by status
+ * - limit: Maximum number of results (default: 100, max: 1000)
+ */
+app.get('/kyc/shufti/sessions', async (req, res) => {
+  try {
+    const filters = {
+      userId: req.query.userId,
+      reference: req.query.reference,
+      dateFrom: req.query.dateFrom,
+      dateTo: req.query.dateTo,
+      status: req.query.status,
+      limit: req.query.limit ? parseInt(req.query.limit, 10) : 100
+    };
+
+    // Remove undefined values
+    Object.keys(filters).forEach(key => {
+      if (filters[key] === undefined || filters[key] === '') {
+        delete filters[key];
+      }
+    });
+
+    const sessions = await ShuftiProKyc.querySessions(filters);
+
+    res.json({
+      count: sessions.length,
+      sessions,
+      filters: Object.keys(filters).length > 0 ? filters : 'none',
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('[Server] Query sessions error:', error);
+    
+    let errorMessage = 'Failed to query sessions';
+    let statusCode = 500;
+    
+    if (error.message) {
+      errorMessage = error.message;
+      
+      // Handle validation errors
+      if (error.message.includes('Invalid') || error.message.includes('format')) {
+        statusCode = 400;
+      }
+    }
+    
+    res.status(statusCode).json({ 
+      error: errorMessage,
+      details: process.env.NODE_ENV === 'development' ? {
+        type: error.name,
+        message: error.message,
+        stack: error.stack
+      } : undefined,
+      timestamp: new Date().toISOString()
+    });
+  }
+});
+
+/**
+ * Test webhook endpoint - logs everything for debugging
+ */
+app.post('/kyc/shufti/webhook/test', express.raw({ type: 'application/json' }), async (req, res) => {
+  try {
+    const rawBodyString = req.body.toString('utf8');
+    const signatureHeader = 
+      req.headers['x-signature'] || 
+      req.headers['signature'] ||
+      req.headers['x-shufti-signature'] ||
+      '';
+
+    console.log('\n========== WEBHOOK TEST DEBUG ==========');
+    console.log('All Headers:', JSON.stringify(req.headers, null, 2));
+    console.log('Raw Body:', rawBodyString);
+    console.log('Signature Header:', signatureHeader);
+    console.log('Body Length:', rawBodyString.length);
+    console.log('========================================\n');
+
+    // Try different signature methods
+    const crypto = require('crypto');
+    const CLIENT_ID = process.env.SHUFTI_CLIENT_ID;
+    const SECRET_KEY = process.env.SHUFTI_SECRET_KEY;
+
+    const tests = [
+      { name: 'SECRET_KEY only', key: SECRET_KEY },
+      { name: 'CLIENT_ID:SECRET_KEY', key: `${CLIENT_ID}:${SECRET_KEY}` },
+      { name: 'Base64(CLIENT_ID:SECRET_KEY)', key: Buffer.from(`${CLIENT_ID}:${SECRET_KEY}`).toString('base64') },
+    ];
+
+    console.log('Signature Tests:');
+    tests.forEach(test => {
+      const computed = crypto.createHmac('sha256', test.key).update(rawBodyString).digest('hex');
+      const match = computed === signatureHeader;
+      console.log(`  ${match ? '✅' : '❌'} ${test.name}:`, computed);
+    });
+
+    res.json({
+      ok: true,
+      message: 'Test webhook received - check console for details',
+      signatureReceived: signatureHeader,
+      bodyLength: rawBodyString.length
+    });
+  } catch (error) {
+    console.error('Test webhook error:', error);
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+/**
+ * Manual signature test endpoint
+ */
+// app.post('/kyc/test/signature', express.json(), async (req, res) => {
+//   try {
+//     const { body, signature } = req.body;
+//     const crypto = require('crypto');
+//     const CLIENT_ID = process.env.SHUFTI_CLIENT_ID;
+//     const SECRET_KEY = process.env.SHUFTI_SECRET_KEY;
+
+//     const bodyString = typeof body === 'string' ? body : JSON.stringify(body);
+
+//     const tests = [
+//       { name: 'SECRET_KEY only', key: SECRET_KEY },
+//       { name: 'CLIENT_ID:SECRET_KEY', key: `${CLIENT_ID}:${SECRET_KEY}` },
+//       { name: 'Base64(CLIENT_ID:SECRET_KEY)', key: Buffer.from(`${CLIENT_ID}:${SECRET_KEY}`).toString('base64') },
+//     ];
+
+//     const results = tests.map(test => {
+//       const computed = crypto.createHmac('sha256', test.key).update(bodyString).digest('hex');
+//       return {
+//         method: test.name,
+//         computed,
+//         match: signature ? computed === signature : null
+//       };
+//     });
+
+//     res.json({
+//       ok: true,
+//       receivedSignature: signature || 'none provided',
+//       bodyLength: bodyString.length,
+//       tests: results
+//     });
+//   } catch (error) {
+//     res.status(500).json({ ok: false, error: error.message });
+//   }
+// });
+
+
+app.post('/kyc/test/signature', express.json(), async (req, res) => {
+  try {
+    const crypto = require('crypto');
+    const SECRET_KEY = process.env.SHUFTI_SECRET_KEY;
+
+    const { body, signature } = req.body;
+
+    if (!body || !signature) {
+      return res.status(400).json({ ok: false, error: "body or signature missing" });
+    }
+
+    const bodyString = JSON.stringify(body);
+
+    // Step 1: SHA256 hash of secret key
+    const hashedSecret = crypto.createHash('sha256').update(SECRET_KEY).digest('hex');
+
+    // Step 2: SHA256 of (body + hashedSecret)
+    const calculatedSignature = crypto.createHash('sha256')
+      .update(bodyString + hashedSecret)
+      .digest('hex');
+
+    // Step 3: Compare received signature with calculated
+    const valid = signature === calculatedSignature;
+
+    res.json({
+      ok: valid,
+      body,
+      receivedSignature: signature,
+      calculatedSignature,
+      message: valid ? "Signature is valid ✅" : "Invalid signature ❌"
+    });
+
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
   }
 });
 
@@ -162,6 +584,92 @@ app.get('/kyc/shufti/user/:userId/validated', async (req, res) => {
     });
   } catch (error) {
     console.error('[Server] Check validated error:', error);
+    
+    // Handle AggregateError (common with database connection issues)
+    let errorMessage = 'Database connection error';
+    if (error.name === 'AggregateError' && error.errors && error.errors.length > 0) {
+      const firstError = error.errors[0];
+      errorMessage = firstError?.message || firstError?.code || 'Database connection failed';
+      console.error('[Server] AggregateError details:', error.errors);
+    } else if (error.message) {
+      errorMessage = error.message;
+    } else if (error.toString) {
+      errorMessage = error.toString();
+    }
+    
+    // Check if it's a connection error
+    if (errorMessage.includes('ECONNREFUSED') || errorMessage.includes('connect') || errorMessage.includes('Unable to connect')) {
+      errorMessage = 'Database is not accessible. Please ensure ScyllaDB is running.';
+    }
+    
+    res.status(500).json({ 
+      error: errorMessage,
+      details: process.env.NODE_ENV === 'development' ? {
+        type: error.name,
+        message: error.message,
+        stack: error.stack
+      } : undefined
+    });
+  }
+});
+
+/**
+ * Manually update verification status (for testing)
+ * WARNING: Only use in development/testing environments
+ */
+app.put('/kyc/shufti/status/:reference', async (req, res) => {
+  try {
+    // Only allow in development
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(403).json({ 
+        error: 'This endpoint is disabled in production' 
+      });
+    }
+
+    const reference = req.params.reference;
+    const newStatus = req.body.status || req.body.newStatus;
+
+    if (!newStatus) {
+      return res.status(400).json({ 
+        error: 'Missing required field: status or newStatus' 
+      });
+    }
+
+    const validStatuses = [
+      'request.pending',
+      'request.received',
+      'verification.pending',
+      'verification.accepted',
+      'verification.declined',
+      'request.timeout',
+      'verification.timeout',
+      'verification.cancelled'
+    ];
+
+    if (!validStatuses.includes(newStatus)) {
+      return res.status(400).json({ 
+        error: `Invalid status. Valid statuses: ${validStatuses.join(', ')}` 
+      });
+    }
+
+    const result = await ShuftiProKyc.updateRecordStatus(reference, newStatus);
+
+    if (result) {
+      res.json({
+        success: true,
+        reference,
+        newStatus,
+        message: `Status updated to ${newStatus}`,
+        timestamp: new Date().toISOString()
+      });
+    } else {
+      res.status(404).json({
+        success: false,
+        error: 'Meta record not found for this reference'
+      });
+    }
+  } catch (error) {
+    console.error('[Server] Update status error:', error);
     res.status(500).json({ error: error.message });
   }
 });

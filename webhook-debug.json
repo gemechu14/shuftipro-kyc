@@ -1,0 +1,19 @@
+{
+  "timestamp": "2025-12-08T13:08:38.933Z",
+  "headers": {
+    "host": "balmily-unlightened-holden.ngrok-free.dev",
+    "user-agent": "python-requests/2.31.0",
+    "content-length": "2064",
+    "accept": "*/*",
+    "accept-encoding": "gzip, deflate",
+    "content-type": "application/json",
+    "signature": "99516cd6b4f2777d7239acdbcc852b1619f708b21e583da8c8c233d14552d036",
+    "sp_signature": "99516cd6b4f2777d7239acdbcc852b1619f708b21e583da8c8c233d14552d036",
+    "x-forwarded-for": "65.108.103.45",
+    "x-forwarded-host": "balmily-unlightened-holden.ngrok-free.dev",
+    "x-forwarded-proto": "https"
+  },
+  "signature": "99516cd6b4f2777d7239acdbcc852b1619f708b21e583da8c8c233d14552d036",
+  "body": "{\"reference\":\"ref-1765185486917-68904c4d890a9415\",\"event\":\"verification.accepted\",\"email\":\"gemechubulti11@gmail.com\",\"country\":\"ET\",\"verification_data\":{\"document\":{\"name\":{\"first_name\":null,\"middle_name\":null,\"last_name\":null,\"full_name\":\"Gemechu Bulti Firissa\"},\"dob\":\"1998-02-04\",\"expiry_date\":\"2032-10-11\",\"issue_date\":\"2024-10-13\",\"document_number\":\"2587248508296741\",\"gender\":\"M\",\"selected_type\":[\"id_card\"],\"supported_types\":[\"id_card\"],\"face_match_confidence\":85}},\"verification_result\":{\"face\":1,\"document\":{\"document\":1,\"document_visibility\":1,\"document_must_not_be_expired\":1,\"document_proof\":null,\"selected_type\":1,\"document_country\":1,\"face_on_document_matched\":1,\"name\":1,\"dob\":1,\"document_number\":1,\"expiry_date\":1,\"issue_date\":1,\"gender\":1}},\"info\":{\"agent\":{\"is_desktop\":true,\"is_phone\":false,\"useragent\":\"Mozilla\\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\\/537.36 (KHTML, like Gecko) Chrome\\/143.0.0.0 Safari\\/537.36 Edg\\/143.0.0.0\",\"device_name\":\"Windows NT 10.0\",\"browser_name\":\"Edge 143.0.0.0\",\"platform_name\":\"Windows 10\"},\"geolocation\":{\"host\":\"197.156.76.21\",\"ip\":\"197.156.76.21\",\"rdns\":\"197.156.76.21\",\"asn\":\"24757\",\"isp\":\"Ethionet\",\"country_name\":\"Ethiopia\",\"country_code\":\"ET\",\"region_name\":\"Adis Abeba\",\"region_code\":\"AA\",\"city\":\"Addis Ababa\",\"postal_code\":\"\",\"continent_name\":\"Africa\",\"continent_code\":\"AF\",\"latitude\":\"9.0227003097534\",\"longitude\":\"38.746799468994\",\"metro_code\":\"\",\"timezone\":\"Africa\\/Addis_Ababa\",\"ip_type\":\"ipv4\",\"capital\":\"Addis Ababa\",\"currency\":\"ETB\"}},\"additional_data\":{\"document\":{\"proof\":{\"dob\":\"1998-02-04\",\"expiry_date\":\"2032-10-11\",\"issue_date\":\"2024-10-13\",\"document_number\":\"2587248508296741\",\"gender\":\"M\",\"country\":\"ethiopia\",\"country_native\":\"\\u12a2\\u1275\\u12ee\\u1335\\u12eb\",\"country_code\":\"ET\",\"full_name\":\"Gemechu Bulti Firissa\",\"full_name_native\":\"\\u1308\\u1218\\u1279 \\u1261\\u120d\\u1272 \\u134d\\u122d\\u1233\",\"document_official_name\":\"Ethiopia Digital idcard FRONT v1\",\"document_country\":\"Ethiopia\",\"face\":\"100,186,398,559\",\"document_country_code\":\"ET\",\"document_type\":\"id_card\",\"rotation\":\"90\"}}}}",
+  "bodyLength": 2064
+}

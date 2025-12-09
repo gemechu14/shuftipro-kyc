@@ -11,7 +11,6 @@
     "test:harness": "node tests/ShuftiProKycHarness.js",
     "init-db": "node scripts/init-db.js",
     "test:scylla": "node scripts/test-scylladb.js",
-    "create-keyspace": "node scripts/create-keyspace-simple.js",
     "view-db": "node scripts/view-db.js",
     "test:db": "node scripts/test-db-insert.js"
   },
@@ -27,6 +26,7 @@
   "dependencies": {
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
+    "luxon": "^3.7.2",
     "ngrok": "^5.0.0-beta.2"
   },
   "devDependencies": {
@@ -46,7 +46,12 @@
     ],
     "testMatch": [
       "**/tests/**/*.test.js"
-    ]
+    ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/tests/setup.js"
+    ],
+    "forceExit": true,
+    "detectOpenHandles": true,
+    "silent": false
   }
 }
-

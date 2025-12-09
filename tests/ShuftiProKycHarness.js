@@ -246,8 +246,9 @@ class ShuftiProKyc {
   
   static #isConfigured = false;
   
-  static SUPPORTED_COUNTRIES = ['US', 'GB', 'AU', 'CA'];
-  static SUPPORTED_LANGUAGES = ['en', 'en-US', 'en-GB', 'es', 'fr'];
+  // ShuftiPro supports all 240+ countries and 102 languages
+  static SUPPORTED_COUNTRIES = 'all';
+  static SUPPORTED_LANGUAGES = 'all';
   
   static configure(config = {}) {
     const validated = MockSafeUtils.sanitizeValidate({
