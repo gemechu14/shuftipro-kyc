@@ -906,11 +906,13 @@
                 loadingCard.classList.add('hidden');
 
                 if (response.ok) {
-                    // Show iframe if verification URL exists
+                    // Show iframe with container (3-level iframe structure)
                     if (result.verificationUrl && !result.alreadyValidated) {
                         formCard.classList.add('hidden');
                         iframeCard.classList.remove('hidden');
-                        kycIframe.src = result.verificationUrl;
+                        // Use container iframe that will load ShuftiPro
+                        const containerUrl = `/kyc/container?url=${encodeURIComponent(result.verificationUrl)}`;
+                        kycIframe.src = containerUrl;
                         // Keep session data visible
                         sessionData.classList.remove('hidden');
                     } else if (result.alreadyValidated) {
@@ -961,6 +963,78 @@
                 errorMessage.classList.remove('hidden');
             }
         });
+    </script>
+
+    <!-- Parent Window Handler Example -->
+    <script>
+      // If this page is acting as the parent (not recommended for production)
+      // For production, include kyc-parent-handler.js in your main app
+      window.addEventListener('load', function() {
+        console.log('[Parent] Page loaded - Setting up message listener...');
+        console.log('[Parent] Current origin:', window.location.origin);
+        
+        // Listen for KYC_VERIFICATION_DONE event from any child window/iframe
+        window.addEventListener('message', function(event) {
+          console.log('[Parent] 📨 Message received from child:', event.data);
+          console.log('[Parent] Message origin:', event.origin);
+          
+          // In production, validate origin for security
+          // For now, accept all origins to avoid cross-origin issues during development
+          // const allowedOrigins = [window.location.origin, 'https://your-production-domain.com'];
+          // if (!allowedOrigins.includes(event.origin)) {
+          //   console.warn('[Parent] Message from untrusted origin:', event.origin);
+          //   return;
+          // }
+          
+          const message = event.data;
+          
+          // Handle DONE event from success page OR redirect page
+          if (message && message.type === 'KYC_VERIFICATION_DONE') {
+            console.log('[Parent] ✅ Received KYC DONE event:', message);
+            console.log('[Parent] Event status:', message.status);
+            console.log('[Parent] Event reference:', message.reference);
+            
+            const iframeCard = document.getElementById('iframeCard');
+            const sessionStatus = document.getElementById('sessionStatus');
+            
+            // Update status
+            if (sessionStatus) {
+              sessionStatus.textContent = message.status === 'success' ? 'Verification Successful' : 'Verification Failed';
+              console.log('[Parent] Updated session status display');
+            }
+            
+            // Show alert and hide iframe
+            if (message.status === 'success') {
+              console.log('[Parent] SUCCESS - Showing alert and preparing redirect...');
+              alert('✅ KYC Verification Successful!\n\nYou can now proceed.');
+              
+              if (iframeCard) {
+                iframeCard.classList.add('hidden');
+                console.log('[Parent] Iframe hidden');
+              }
+              
+              // Automatic redirect after success
+              console.log('[Parent] Setting redirect timer (1 second)...');
+              setTimeout(() => {
+                console.log('[Parent] ⏰ Timer fired - Redirecting to /dashboard now...');
+                console.log('[Parent] Current URL before redirect:', window.location.href);
+                window.location.href = '/dashboard';
+                console.log('[Parent] Redirect command executed');
+              }, 1000);
+            } else {
+              console.log('[Parent] FAILED - Status is not success:', message.status);
+              alert('❌ KYC Verification Failed\n\nPlease try again or contact support.');
+            }
+          }
+
+          // Handle proceed button click
+          if (message && message.type === 'KYC_PROCEED_CLICKED') {
+            console.log('[Parent] Proceed button clicked:', message);
+            // Navigate to next page
+            window.location.href = '/dashboard';
+          }
+        });
+      });
     </script>
 </body>
 </html>

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KYC Verification Container</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f7fa;
+            overflow: hidden;
+        }
+
+        .container {
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            flex-direction: column;
+            color: #666;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="container">
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Loading verification...</p>
+        </div>
+        <iframe id="kycFrame" style="display: none;"></iframe>
+    </div>
+
+    <script>
+        (function() {
+            // Get verification URL from query parameters
+            const params = new URLSearchParams(window.location.search);
+            const verificationUrl = params.get('url');
+
+            if (!verificationUrl) {
+                console.error('[Container] No verification URL provided');
+                document.getElementById('loading').innerHTML = '<p>Error: No verification URL provided</p>';
+                return;
+            }
+
+            console.log('[Container] Loading ShuftiPro iframe:', verificationUrl);
+
+            // Load ShuftiPro iframe
+            const iframe = document.getElementById('kycFrame');
+            iframe.src = verificationUrl;
+
+            // Show iframe when loaded
+            iframe.onload = function() {
+                console.log('[Container] ShuftiPro iframe loaded');
+                document.getElementById('loading').style.display = 'none';
+                iframe.style.display = 'block';
+            };
+
+            // Handle errors
+            iframe.onerror = function(error) {
+                console.error('[Container] Failed to load iframe:', error);
+                document.getElementById('loading').innerHTML = '<p>Error loading verification</p>';
+            };
+
+            console.log('[Container] Container iframe initialized');
+        })();
+    </script>
+</body>
+</html>
+
+
+
+

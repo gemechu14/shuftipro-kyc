@@ -49,19 +49,32 @@ npm install
 
 2. **Configure environment variables:**
 
-Copy `env.example` to `.env` and fill in your credentials:
+**⚠️ Important:** Choose the right template to avoid cross-origin issues.
 
 ```bash
-cp env.example .env
+# For local development (no webhooks, free testing)
+cp env.local.example .env
+
+# For ngrok testing (with webhooks, costs $1/test)
+cp env.ngrok.example .env
+
+# For production deployment
+cp env.production.example .env
 ```
+
+**Key Rule:** Access parent page and redirect URLs on the **same domain**!
 
 Required variables:
 - `SHUFTI_CLIENT_ID` - Your ShuftiPro client ID
 - `SHUFTI_SECRET_KEY` - Your ShuftiPro secret key
-- `NGROK_AUTHTOKEN` - Your ngrok authtoken
+- `SHUFTI_REDIRECT_URL` - Must match your access URL domain
+- `SHUFTI_CALLBACK_URL` - Must match your access URL domain
+- `NGROK_AUTHTOKEN` - Your ngrok authtoken (if using ngrok)
 - `SCYLLA_CONTACT_POINTS` - ScyllaDB endpoints
 - `SCYLLA_ACCESS_KEY` - ScyllaDB access key
 - `SCYLLA_ACCESS_PASSWORD` - ScyllaDB password
+
+**See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) for complete setup instructions.**
 
 3. **Start ScyllaDB:**
 
@@ -399,7 +412,126 @@ function KYCVerification({ userId, userEmail }) {
 }
 ```
 
+### Redirect Handler and Parent Communication
+
+After KYC verification completes, ShuftiPro redirects to `REDIRECT_URL`. The redirect page communicates with the parent window via `postMessage`.
+
+#### Setup
+
+1. **Set redirect URL in `.env`:**
+```bash
+SHUFTI_REDIRECT_URL=https://your-app.com/kyc/redirect 
+
+```
+
+2. **Include parent handler in your app:**
+```html
+<script src="/kyc-parent-handler.js"></script>
+<script>
+  initKYCParentHandler({
+    onSuccess: (data) => {
+      console.log('KYC Verified!', data);
+      // Navigate or update UI
+    },
+    onFailed: (data) => {
+      console.log('KYC Failed', data);
+      // Show error message
+    },
+    autoNavigate: true // Automatically navigate to data.route
+  });
+</script>
+```
+
+3. **Custom route handling:**
+```javascript
+initKYCParentHandler({
+  onRouteChange: (route, data) => {
+    // Custom navigation logic (e.g., using React Router, Vue Router)
+    yourRouter.push(route);
+  },
+  autoNavigate: false // Disable automatic navigation
+});
+```
+
+#### Message Format
+
+The redirect page sends this message to parent:
+
+```javascript
+{
+  type: 'KYC_VERIFICATION_COMPLETE',
+  data: {
+    reference: 'ref-xxx',
+    event: 'verification.accepted',
+    status: 'accepted',
+    verificationResult: '1',
+    route: '/kyc/complete?status=success',
+    timestamp: '2024-01-01T12:00:00.000Z'
+  }
+}
+```
+
+#### Security
+
+In production, validate `event.origin`:
+
+```javascript
+window.addEventListener('message', function(event) {
+  // Only accept messages from your domain
+  if (event.origin !== 'https://your-domain.com') return;
+  
+  // Process message...
+});
+```
+
+## Admin Panel
+
+Access the admin panel to query, filter, and manage KYC sessions:
+
+```
+http://localhost:3000/admin-sessions.html
+```
+
+Or with ngrok:
+```
+https://your-ngrok-url.ngrok-free.dev/admin-sessions.html
+```
+
+**Features:**
+- Filter by userId, reference, status, date range
+- View detailed session information
+- Export data to JSON
+- Color-coded status badges
+- Real-time data refresh
+
+For complete testing documentation, see [TESTING.md](TESTING.md).
+
 ## Testing
+
+### Quick Start Scripts
+
+```bash
+# Seed test data (no API calls)
+npm run seed
+
+# Cleanup test data (dry run)
+npm run cleanup
+
+# Cleanup test data (actual deletion)
+npm run cleanup:confirm
+
+# Test local endpoints
+npm run test:local
+
+# Test staging endpoints
+npm run test:staging
+
+# Test production endpoints
+npm run test:production
+
+# Test all environments
+npm run test:all
+```
 
 ### 1. Jest Test Suite
 

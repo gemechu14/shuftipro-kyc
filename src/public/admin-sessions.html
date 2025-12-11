@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - KYC Sessions</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #f5f7fa;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .header h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .filters {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .filters h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 18px;
+        }
+
+        .filter-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .filter-group label {
+            color: #666;
+            font-size: 13px;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+
+        .filter-group input,
+        .filter-group select {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .filter-group input:focus,
+        .filter-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .filter-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #c82333;
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+        }
+
+        .results {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .results-header h2 {
+            color: #333;
+            font-size: 18px;
+        }
+
+        .results-count {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .pagination {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #dee2e6;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .pagination-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .pagination input[type="number"] {
+            width: 60px;
+            padding: 5px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            text-align: center;
+        }
+
+        .pagination select {
+            padding: 5px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+
+        .pagination-info {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .table-container {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        thead {
+            background: #f8f9fa;
+        }
+
+        th {
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #333;
+            border-bottom: 2px solid #dee2e6;
+        }
+
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #dee2e6;
+            color: #666;
+        }
+
+        tbody tr:hover {
+            background: #f8f9fa;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .status-accepted {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .status-declined {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .status-pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .status-timeout {
+            background: #f3f4f6;
+            color: #374151;
+        }
+
+        .status-cancelled {
+            background: #e5e7eb;
+            color: #4b5563;
+        }
+
+        .testing-badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-size: 10px;
+            font-weight: 600;
+            background: #fef3c7;
+            color: #92400e;
+            margin-left: 5px;
+        }
+
+        .reference-cell {
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+
+        .empty-state h3 {
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 5px;
+        }
+
+        .btn-small {
+            padding: 5px 10px;
+            font-size: 11px;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            background: #6c757d !important;
+        }
+
+        button:disabled:hover {
+            background: #6c757d !important;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-header h3 {
+            color: #333;
+        }
+
+        .modal-close {
+            background: none;
+            border: none;
+            font-size: 24px;
+            color: #999;
+            cursor: pointer;
+            padding: 0;
+            width: 30px;
+            height: 30px;
+        }
+
+        .modal-close:hover {
+            color: #333;
+        }
+
+        pre {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔧 Admin - KYC Sessions</h1>
+            <p>Query, filter, and manage KYC verification sessions</p>
+        </div>
+
+        <div class="filters">
+            <h2>🔍 Filters</h2>
+            
+            <div class="filter-grid">
+                <div class="filter-group">
+                    <label for="filterUserId">User ID</label>
+                    <input type="text" id="filterUserId" placeholder="e.g., user_12345">
+                </div>
+
+                <div class="filter-group">
+                    <label for="filterReference">Reference</label>
+                    <input type="text" id="filterReference" placeholder="e.g., ref-1234567890-abc">
+                </div>
+
+                <div class="filter-group">
+                    <label for="filterStatus">Status</label>
+                    <select id="filterStatus">
+                        <option value="">All Statuses</option>
+                        <option value="verification.accepted">Accepted</option>
+                        <option value="verification.declined">Declined</option>
+                        <option value="request.pending">Pending</option>
+                        <option value="verification.pending">Verification Pending</option>
+                        <option value="request.timeout">Timeout</option>
+                        <option value="verification.cancelled">Cancelled</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label for="filterDateFrom">Date From</label>
+                    <input type="datetime-local" id="filterDateFrom">
+                </div>
+
+                <div class="filter-group">
+                    <label for="filterDateTo">Date To</label>
+                    <input type="datetime-local" id="filterDateTo">
+                </div>
+
+                <div class="filter-group">
+                    <label for="filterLimit">Limit</label>
+                    <input type="number" id="filterLimit" value="50" min="1" max="1000">
+                </div>
+            </div>
+
+            <div class="filter-actions">
+                <button class="btn-primary" onclick="querySessions()">🔍 Search</button>
+                <button class="btn-secondary" onclick="clearFilters()">🔄 Clear Filters</button>
+                <button class="btn-success" onclick="exportToJSON()">📥 Export JSON</button>
+                <button class="btn-danger" onclick="deleteTestData()">🗑️ Delete Test Data</button>
+                <button class="btn-secondary" onclick="refreshData()">↻ Refresh</button>
+            </div>
+        </div>
+
+        <div class="results">
+            <div class="results-header">
+                <h2>📊 Results</h2>
+                <span class="results-count" id="resultsCount">Loading...</span>
+            </div>
+
+            <div id="tableContainer">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Loading sessions...</p>
+                </div>
+            </div>
+
+            <!-- Pagination -->
+            <div class="pagination" id="pagination" style="display: none;">
+                <div class="pagination-info" id="paginationInfo">
+                    1-20 of page 1
+                </div>
+                <div class="pagination-controls">
+                    <button id="prevButton" class="btn-secondary btn-small" onclick="previousPage()">◀️ Previous</button>
+                    <span style="display: flex; align-items: center; gap: 5px;">
+                        Page 
+                        <input type="number" id="currentPage" value="1" min="1" onchange="goToPage(this.value)">
+                        of <span id="totalPages">1</span>
+                    </span>
+                    <button id="nextButton" class="btn-secondary btn-small" onclick="nextPage()">Next ▶️</button>
+                    <select id="pageSize" onchange="changePageSize()">
+                        <option value="10">Show 10</option>
+                        <option value="20" selected>Show 20</option>
+                        <option value="50">Show 50</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Details Modal -->
+    <div id="detailsModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Session Details</h3>
+                <button class="modal-close" onclick="closeModal()">&times;</button>
+            </div>
+            <div id="modalBody"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentSessions = [];
+        let allSessions = [];  // All loaded sessions
+        let currentPageNum = 1;
+        let currentPageSize = 20;  // Default to 20
+        let totalCount = 0;
+
+        // Load sessions on page load
+        window.addEventListener('load', () => {
+            querySessions();
+        });
+
+        async function querySessions() {
+            const userId = document.getElementById('filterUserId').value.trim();
+            const reference = document.getElementById('filterReference').value.trim();
+            const status = document.getElementById('filterStatus').value;
+            const dateFrom = document.getElementById('filterDateFrom').value;
+            const dateTo = document.getElementById('filterDateTo').value;
+            const limit = document.getElementById('filterLimit').value;
+
+            // Build query params
+            const params = new URLSearchParams();
+            if (userId) params.append('userId', userId);
+            if (reference) params.append('reference', reference);
+            if (status) params.append('status', status);
+            if (dateFrom) params.append('dateFrom', new Date(dateFrom).toISOString());
+            if (dateTo) params.append('dateTo', new Date(dateTo).toISOString());
+            if (limit) params.append('limit', limit);
+
+            const queryString = params.toString();
+            const url = `/kyc/shufti/sessions${queryString ? '?' + queryString : ''}`;
+
+            document.getElementById('tableContainer').innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Loading sessions...</p>
+                </div>
+            `;
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to fetch sessions');
+                }
+
+                allSessions = data.sessions || [];
+                totalCount = data.count || allSessions.length;
+                
+                // Reset to page 1 when new query
+                currentPageNum = 1;
+                
+                // Apply client-side pagination
+                paginateResults();
+                
+                document.getElementById('resultsCount').textContent = `${totalCount} sessions found`;
+                
+                // Show/hide pagination
+                const paginationEl = document.getElementById('pagination');
+                if (totalCount > 0) {
+                    paginationEl.style.display = 'flex';
+                    updatePaginationInfo();
+                } else {
+                    paginationEl.style.display = 'none';
+                }
+            } catch (error) {
+                document.getElementById('tableContainer').innerHTML = `
+                    <div class="empty-state">
+                        <h3>❌ Error</h3>
+                        <p>${error.message}</p>
+                    </div>
+                `;
+                document.getElementById('resultsCount').textContent = 'Error loading sessions';
+            }
+        }
+
+        function renderTable(sessions) {
+            if (sessions.length === 0) {
+                document.getElementById('tableContainer').innerHTML = `
+                    <div class="empty-state">
+                        <h3>📭 No Sessions Found</h3>
+                        <p></p>
+                    </div>
+                `;
+                return;
+            }
+
+            const tableHTML = `
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Reference</th>
+                                <th>User ID</th>
+                                <th>Email</th>
+                                <th>Status</th>
+                                <th>Created At</th>
+                                <th>Country</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${sessions.map(session => renderRow(session)).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            document.getElementById('tableContainer').innerHTML = tableHTML;
+        }
+
+        function renderRow(session) {
+            const statusClass = getStatusClass(session.status);
+            const createdDate = session.created_at ? new Date(session.created_at).toLocaleString() : 'N/A';
+            const isTesting = session.reference && session.reference.includes('test');
+
+            return `
+                <tr>
+                    <td class="reference-cell">
+                        ${session.reference || 'N/A'}
+                        ${isTesting ? '<span class="testing-badge">TEST</span>' : ''}
+                    </td>
+                    <td>${session.userId || 'N/A'}</td>
+                    <td>${session.userEmail || 'N/A'}</td>
+                    <td>
+                        <span class="status-badge ${statusClass}">${session.status || 'Unknown'}</span>
+                    </td>
+                    <td>${createdDate}</td>
+                    <td>${session.userCountry || 'N/A'}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="btn-primary btn-small" onclick='viewDetails(${JSON.stringify(session).replace(/'/g, "&#39;")})'>
+                                📄 Details
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }
+
+        function getStatusClass(status) {
+            if (!status) return 'status-pending';
+            if (status.includes('accepted')) return 'status-accepted';
+            if (status.includes('declined')) return 'status-declined';
+            if (status.includes('timeout')) return 'status-timeout';
+            if (status.includes('cancelled')) return 'status-cancelled';
+            return 'status-pending';
+        }
+
+        function viewDetails(session) {
+            const modalBody = document.getElementById('modalBody');
+            
+            const detailsHTML = `
+                <div style="margin-bottom: 20px;">
+                    <h4 style="color: #333; margin-bottom: 10px;">Session Information</h4>
+                    <table style="width: 100%; font-size: 13px;">
+                        <tr><td style="padding: 8px; background: #f8f9fa;"><strong>Reference:</strong></td><td style="padding: 8px;">${session.reference || 'N/A'}</td></tr>
+                        <tr><td style="padding: 8px; background: #f8f9fa;"><strong>User ID:</strong></td><td style="padding: 8px;">${session.userId || 'N/A'}</td></tr>
+                        <tr><td style="padding: 8px; background: #f8f9fa;"><strong>Email:</strong></td><td style="padding: 8px;">${session.userEmail || 'N/A'}</td></tr>
+                        <tr><td style="padding: 8px; background: #f8f9fa;"><strong>Status:</strong></td><td style="padding: 8px;"><span class="status-badge ${getStatusClass(session.status)}">${session.status || 'Unknown'}</span></td></tr>
+                        <tr><td style="padding: 8px; background: #f8f9fa;"><strong>Created:</strong></td><td style="padding: 8px;">${session.created_at ? new Date(session.created_at).toLocaleString() : 'N/A'}</td></tr>
+                        <tr><td style="padding: 8px; background: #f8f9fa;"><strong>Last Event:</strong></td><td style="padding: 8px;">${session.lastEvent || 'N/A'} ${session.lastEventAt ? '(' + new Date(session.lastEventAt).toLocaleString() + ')' : ''}</td></tr>
+                        <tr><td style="padding: 8px; background: #f8f9fa;"><strong>Country:</strong></td><td style="padding: 8px;">${session.userCountry || 'N/A'}</td></tr>
+                        <tr><td style="padding: 8px; background: #f8f9fa;"><strong>Locale:</strong></td><td style="padding: 8px;">${session.appLocale || 'N/A'}</td></tr>
+                        <tr><td style="padding: 8px; background: #f8f9fa;"><strong>Mode:</strong></td><td style="padding: 8px;">${session.verificationMode || 'N/A'}</td></tr>
+                    </table>
+                </div>
+
+                ${session.verificationData ? `
+                <div style="margin-bottom: 20px;">
+                    <h4 style="color: #333; margin-bottom: 10px;">Verification Data</h4>
+                    <pre>${JSON.stringify(session.verificationData, null, 2)}</pre>
+                </div>
+                ` : ''}
+
+                <div style="margin-bottom: 20px;">
+                    <h4 style="color: #333; margin-bottom: 10px;">Verification URL</h4>
+                    <a href="${session.verificationUrl}" target="_blank" style="color: #667eea; word-break: break-all;">
+                        ${session.verificationUrl || 'N/A'}
+                    </a>
+                </div>
+
+                <div>
+                    <h4 style="color: #333; margin-bottom: 10px;">Full Session Data</h4>
+                    <pre>${JSON.stringify(session, null, 2)}</pre>
+                </div>
+            `;
+
+            modalBody.innerHTML = detailsHTML;
+            document.getElementById('detailsModal').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('detailsModal').classList.remove('active');
+        }
+
+        function clearFilters() {
+            document.getElementById('filterUserId').value = '';
+            document.getElementById('filterReference').value = '';
+            document.getElementById('filterStatus').value = '';
+            document.getElementById('filterDateFrom').value = '';
+            document.getElementById('filterDateTo').value = '';
+            document.getElementById('filterLimit').value = '50';
+            querySessions();
+        }
+
+        function refreshData() {
+            querySessions();
+        }
+
+        function exportToJSON() {
+            if (currentSessions.length === 0) {
+                alert('No sessions to export');
+                return;
+            }
+
+            const dataStr = JSON.stringify(currentSessions, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `kyc-sessions-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        async function deleteTestData() {
+            if (!confirm('⚠️ Delete all test data (records with testing=true)?\n\nThis action cannot be undone!')) {
+                return;
+            }
+
+            if (!confirm('Are you absolutely sure? This will delete all test records from the database.')) {
+                return;
+            }
+
+            try {
+                // Note: This requires a backend endpoint to delete test data
+                // For now, show instructions
+                alert('To delete test data, run:\n\nnode scripts/cleanup-test-data.js --confirm\n\nThis will remove all records where testing=true');
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+
+        // Close modal on outside click
+        document.getElementById('detailsModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeModal();
+            }
+        });
+
+        // Pagination functions
+        function paginateResults() {
+            const startIndex = (currentPageNum - 1) * currentPageSize;
+            const endIndex = startIndex + currentPageSize;
+            currentSessions = allSessions.slice(startIndex, endIndex);
+            renderTable(currentSessions);
+            updatePaginationInfo();
+        }
+
+        function updatePaginationInfo() {
+            const totalPagesCalc = Math.ceil(totalCount / currentPageSize);
+            const startItem = (currentPageNum - 1) * currentPageSize + 1;
+            const endItem = Math.min(currentPageNum * currentPageSize, totalCount);
+
+            document.getElementById('totalPages').textContent = totalPagesCalc;
+            document.getElementById('currentPage').value = currentPageNum;
+            document.getElementById('currentPage').max = totalPagesCalc;
+            
+            // Format: "1-20 of page 1"
+            document.getElementById('paginationInfo').textContent = 
+                `${startItem}-${endItem} of page ${currentPageNum}`;
+
+            // Enable/disable Previous and Next buttons
+            const prevButton = document.getElementById('prevButton');
+            const nextButton = document.getElementById('nextButton');
+            
+            // Disable Previous button on first page
+            prevButton.disabled = currentPageNum === 1;
+            
+            // Disable Next button on last page
+            nextButton.disabled = currentPageNum >= totalPagesCalc || totalPagesCalc === 0;
+        }
+
+        function nextPage() {
+            const totalPagesCalc = Math.ceil(totalCount / currentPageSize);
+            if (currentPageNum < totalPagesCalc && !document.getElementById('nextButton').disabled) {
+                currentPageNum++;
+                paginateResults();
+            }
+        }
+
+        function previousPage() {
+            if (currentPageNum > 1 && !document.getElementById('prevButton').disabled) {
+                currentPageNum--;
+                paginateResults();
+            }
+        }
+
+        function goToPage(page) {
+            const totalPagesCalc = Math.ceil(totalCount / currentPageSize);
+            const pageNum = parseInt(page);
+            if (pageNum >= 1 && pageNum <= totalPagesCalc) {
+                currentPageNum = pageNum;
+                paginateResults();
+            } else {
+                document.getElementById('currentPage').value = currentPageNum;
+            }
+        }
+
+        function changePageSize() {
+            currentPageSize = parseInt(document.getElementById('pageSize').value);
+            currentPageNum = 1;  // Reset to first page
+            paginateResults();
+        }
+
+        // Press Enter to search
+        document.querySelectorAll('input, select').forEach(el => {
+            el.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    querySessions();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
+

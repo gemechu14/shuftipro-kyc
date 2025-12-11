@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verification Complete</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 40px;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            text-align: center;
+        }
+
+        .icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 28px;
+        }
+
+        .message {
+            color: #666;
+            line-height: 1.6;
+            margin-bottom: 30px;
+            font-size: 16px;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 20px;
+        }
+
+        .status-success {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .status-failed {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .button {
+            display: inline-block;
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.3s;
+        }
+
+        .button:hover {
+            background: #5568d3;
+        }
+
+        .reference {
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: #999;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="icon" id="icon">⏳</div>
+        <div class="status-badge" id="statusBadge">Processing...</div>
+        <h1 id="title">Processing Verification</h1>
+        <p class="message" id="message">Please wait while we process your verification...</p>
+        <button class="button" id="proceedButton" style="display: none;">Continue</button>
+        <div class="reference" id="reference"></div>
+    </div>
+
+    <script>
+        (function() {
+            // Parse URL parameters
+            const params = new URLSearchParams(window.location.search);
+            const reference = params.get('reference');
+            const event = params.get('event');
+            const status = params.get('status');
+            const verificationResult = params.get('verification_result');
+
+            console.log('[Success Page] Loaded with params:', { reference, event, status, verificationResult });
+
+            // Determine verification status - check multiple sources
+            let finalStatus = 'unknown';
+            
+            // Priority 1: Check event parameter (most reliable)
+            if (event) {
+                finalStatus = event;
+            }
+            // Priority 2: Check status parameter
+            else if (status) {
+                finalStatus = status;
+            }
+            // Priority 3: Check verification_result
+            else if (verificationResult === '1') {
+                finalStatus = 'verification.accepted';
+            } else if (verificationResult === '0') {
+                finalStatus = 'verification.declined';
+            }
+
+            console.log('[Success Page] Final status determined:', finalStatus);
+
+            // Determine if success - multiple checks for reliability
+            const isSuccess = (
+                finalStatus === 'verification.accepted' ||
+                finalStatus === 'accepted' ||
+                finalStatus.includes('accepted') ||
+                verificationResult === '1' ||
+                event === 'verification.accepted' ||
+                status === 'verification.accepted'
+            );
+
+            console.log('[Success Page] Is success:', isSuccess);
+
+            // Update UI based on status
+            const icon = document.getElementById('icon');
+            const statusBadge = document.getElementById('statusBadge');
+            const title = document.getElementById('title');
+            const message = document.getElementById('message');
+            const proceedButton = document.getElementById('proceedButton');
+            const referenceEl = document.getElementById('reference');
+
+            if (isSuccess) {
+                icon.textContent = '✅';
+                statusBadge.textContent = 'Verification Successful';
+                statusBadge.className = 'status-badge status-success';
+                title.textContent = 'Verification Complete!';
+                message.textContent = 'Your identity has been successfully verified. You can now proceed.';
+                proceedButton.style.display = 'inline-block';
+                proceedButton.textContent = 'Continue';
+            } else {
+                icon.textContent = '❌';
+                statusBadge.textContent = 'Verification Failed';
+                statusBadge.className = 'status-badge status-failed';
+                title.textContent = 'Verification Not Complete';
+                message.textContent = 'Your verification could not be completed. Please try again or contact support.';
+                proceedButton.style.display = 'inline-block';
+                proceedButton.textContent = 'Try Again';
+            }
+
+            if (reference) {
+                referenceEl.textContent = `Reference: ${reference}`;
+            }
+
+            // Dispatch DONE event to outermost parent page
+            const eventData = {
+                type: 'KYC_VERIFICATION_DONE',
+                status: isSuccess ? 'success' : 'failed',
+                event: finalStatus,
+                reference: reference,
+                timestamp: new Date().toISOString()
+            };
+
+            console.log('[Success Page] ========================================');
+            console.log('[Success Page] 🚀 Dispatching DONE event to parent');
+            console.log('[Success Page] Event data:', JSON.stringify(eventData, null, 2));
+            console.log('[Success Page] Window hierarchy:');
+            console.log('[Success Page] - window.self:', window.self.location.href);
+            console.log('[Success Page] - window.parent:', window.parent !== window.self ? 'exists' : 'same as self');
+            console.log('[Success Page] - window.top:', window.top !== window.self ? 'exists' : 'same as self');
+            console.log('[Success Page] ========================================');
+
+            // Send to parent (outermost page)
+            // Use '*' for development, specific origin for production
+            const targetOrigin = '*'; // In production, use window.location.origin
+            
+            if (window.parent && window.parent !== window.self) {
+                try {
+                    window.parent.postMessage(eventData, targetOrigin);
+                    console.log('[Success Page] ✅ Event successfully dispatched to parent');
+                } catch (error) {
+                    console.error('[Success Page] ❌ Error dispatching event:', error);
+                }
+            } else {
+                console.warn('[Success Page] ⚠️ No parent window detected!');
+            }
+            
+            // Also try sending to window.top as fallback (for 3-level iframe)
+            if (window.top && window.top !== window.self && window.top !== window.parent) {
+                try {
+                    window.top.postMessage(eventData, targetOrigin);
+                    console.log('[Success Page] ✅ Event also dispatched to window.top');
+                } catch (error) {
+                    console.error('[Success Page] ❌ Error dispatching to top:', error);
+                }
+            }
+
+            // Handle proceed button click
+            proceedButton.addEventListener('click', function() {
+                console.log('[Success Page] Proceed button clicked');
+                
+                // Dispatch proceed event
+                window.parent.postMessage({
+                    type: 'KYC_PROCEED_CLICKED',
+                    status: isSuccess ? 'success' : 'failed',
+                    reference: reference
+                }, '*');
+            });
+
+            console.log('[Success Page] Initialization complete');
+        })();
+    </script>
+</body>
+</html>
+

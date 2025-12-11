@@ -9,13 +9,34 @@ const Logger = require('./utils/Logger');
 const config = require('./configs/config');
 const logConfig = require('./configs/LogRoutes');
 const tableSchemas = require('./configs/tableSchemas');
-
+const cors = require('cors');
 const app = express();
 const PORT = config.port;
 
 // Track ngrok URL and whether we started it
 let ngrokUrl = null;
 let ngrokStartedByApp = false;
+// Enable CORS for all routes
+app.use(cors());
+/**
+ * Get base URL for the current environment
+ * Ensures consistent origin across all pages to avoid cross-origin issues
+ */
+function getBaseUrl(req) {
+  // Priority 1: Use ngrok URL if available (for ShuftiPro webhooks)
+  if (ngrokUrl) {
+    return ngrokUrl;
+  }
+  
+  // Priority 2: Use request host if available (for production)
+  if (req && req.headers.host) {
+    const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+    return `${protocol}://${req.headers.host}`;
+  }
+  
+  // Priority 3: Fallback to localhost
+  return `http://localhost:${PORT}`;
+}
 
 // Configure Logger
 Logger.setLogConfig(logConfig);
@@ -30,8 +51,199 @@ app.use((req, res, next) => {
   }
 });
 
-// Serve static files
+// API routes must be defined BEFORE static file middleware
+// Database viewer API endpoint
+app.get('/kyc/database/records', async (req, res) => {
+  try {
+    // Ensure we return JSON even on errors
+    res.setHeader('Content-Type', 'application/json');
+
+    const table = config.shufti.table;
+    if (!table) {
+      return res.status(400).json({ 
+        error: 'Table name not configured',
+        records: [],
+        count: 0
+      });
+    }
+
+    const pk = req.query.pk;
+    const ppk = req.query.ppk;
+    const type = req.query.type;
+    const limit = req.query.limit ? Math.min(parseInt(req.query.limit, 10), 1000) : 100;
+
+    let allItems = [];
+
+    try {
+      if (pk) {
+        // Query by partition key
+        const items = await ScyllaDb.query(
+          table,
+          'pk = :pk',
+          { ':pk': pk }
+        );
+        allItems = items || [];
+      } else if (ppk) {
+        // Query by reference (ppk) using GSI1
+        try {
+          const items = await ScyllaDb.query(
+            table,
+            'ppk = :ppk',
+            { ':ppk': ppk },
+            { IndexName: 'GSI1' }
+          );
+          allItems = items || [];
+        } catch (gsiError) {
+          // If GSI1 doesn't exist, try scanning and filtering
+          console.warn('[Server] GSI1 query failed, falling back to scan:', gsiError.message);
+          const items = await ScyllaDb.scan(table, { Limit: Math.min(limit * 2, 1000) });
+          allItems = items.filter(item => item.ppk === ppk) || [];
+        }
+      } else {
+        // Scan all records (limited)
+        allItems = await ScyllaDb.scan(table, { Limit: Math.min(limit, 1000) }) || [];
+      }
+    } catch (dbError) {
+      console.error('[Server] Database query error:', dbError);
+      // Return empty result instead of error if DB is not available
+      allItems = [];
+    }
+
+    // Filter by type if provided
+    if (type && allItems.length > 0) {
+      allItems = allItems.filter(item => item.type === type);
+    }
+
+    // Apply limit
+    allItems = allItems.slice(0, limit);
+
+    // Sort by created_at descending (newest first)
+    allItems.sort((a, b) => {
+      const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return dateB - dateA;
+    });
+
+    return res.json({
+      count: allItems.length,
+      records: allItems,
+      filters: {
+        pk: pk || null,
+        ppk: ppk || null,
+        type: type || null,
+        limit: limit
+      },
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('[Server] Database records error:', error);
+    
+    // Always return JSON, never HTML
+    return res.status(500).json({ 
+      error: error.message || 'Failed to fetch database records',
+      records: [],
+      count: 0,
+      details: process.env.NODE_ENV === 'development' ? {
+        type: error.name,
+        message: error.message,
+        stack: error.stack
+      } : undefined,
+      timestamp: new Date().toISOString()
+    });
+  }
+});
+
+// Database viewer page route
+app.get('/database', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'database-viewer.html'));
+});
+
+// Serve static files (must be after API routes)
 app.use(express.static(path.join(__dirname, 'public')));
+
+/**
+ * Dashboard route (redirect to root)
+ */
+app.get('/dashboard', (req, res) => {
+  res.redirect('/');
+});
+
+/**
+ * Root/Dashboard route - Production ready
+ */
+app.get('/', (req, res) => {
+  res.send(`
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>KYC Verification</title>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            body {
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 20px;
+            }
+            .card {
+                background: white;
+                border-radius: 16px;
+                padding: 40px;
+                max-width: 500px;
+                width: 100%;
+                box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+                text-align: center;
+            }
+            h1 {
+                color: #333;
+                margin-bottom: 15px;
+                font-size: 32px;
+            }
+            .subtitle {
+                color: #666;
+                margin-bottom: 30px;
+                font-size: 16px;
+            }
+            .button {
+                display: inline-block;
+                padding: 14px 28px;
+                background: #667eea;
+                color: white;
+                text-decoration: none;
+                border-radius: 8px;
+                font-weight: 600;
+                transition: background 0.3s;
+                font-size: 16px;
+            }
+            .button:hover {
+                background: #5568d3;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="card">
+            <h1>🔒 KYC Verification</h1>
+            <p class="subtitle">Complete your identity verification to continue</p>
+            
+            <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 20px;">
+                <a href="/kyc-iframe.html" class="button">Start Verification</a>
+                <a href="/database" class="button" style="background: #28a745;">🗄️ View Database</a>
+                <a href="/admin-sessions.html" class="button" style="background: #6c757d;">🔧 Admin Panel</a>
+            </div>
+        </div>
+    </body>
+    </html>
+  `);
+});
 
 /**
  * Health check endpoint
@@ -55,7 +267,8 @@ app.post('/kyc/shufti/session', async (req, res) => {
       userEmail: { value: req.body.userEmail, type: 'email', required: true },
       appLocale: { value: req.body.appLocale, type: 'string', default: 'en' },
       userCountry: { value: req.body.userCountry, type: 'string', default: '' },
-      verificationMode: { value: req.body.verificationMode, type: 'string', default: 'image_only' }
+      verificationMode: { value: req.body.verificationMode, type: 'string', default: 'image_only' },
+      testing: { value: req.body.testing, type: 'boolean', default: false }
     });
 
     const documentConfig = req.body.documentConfig || {};
@@ -67,7 +280,8 @@ app.post('/kyc/shufti/session', async (req, res) => {
       appLocale: validated.appLocale,
       userCountry: validated.userCountry,
       verificationMode: validated.verificationMode,
-      documentConfig
+      documentConfig,
+      testing: validated.testing
     });
 
     res.json(result);
@@ -253,6 +467,196 @@ app.post('/kyc/shufti/webhook', async (req, res) => {
 });
 
 /**
+ * Get webhook payloads for a specific reference ID
+ * Returns all webhook events received for this reference
+ * 
+ * Query Parameters:
+ * - from_api (optional): Set to 'true' or '1' to get current status from ShuftiPro API instead of database
+ */
+app.get('/kyc/shufti/webhook/payloads/:reference', async (req, res) => {
+  try {
+    const reference = req.params.reference;
+    const fromApi = req.query.from_api === 'true' || req.query.from_api === '1';
+    const table = config.shufti.table;
+
+    if (!reference) {
+      return res.status(400).json({ 
+        error: 'Reference ID is required' 
+      });
+    }
+
+    // If from_api is requested, get status directly from ShuftiPro API
+    if (fromApi) {
+      try {
+        const apiStatus = await ShuftiProKyc.getStatusFromShuftiPro(reference);
+        
+        // Format API response as webhook payload
+        const webhookPayload = {
+          reference: apiStatus.reference || reference,
+          event: apiStatus.event || apiStatus.status || 'unknown',
+          payload: apiStatus,
+          receivedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+          source: 'shuftipro_api'
+        };
+
+        return res.json({
+          reference,
+          count: 1,
+          webhooks: [webhookPayload],
+          source: 'shuftipro_api',
+          timestamp: new Date().toISOString()
+        });
+      } catch (apiError) {
+        console.error('[Server] Failed to get status from ShuftiPro API:', apiError);
+        return res.status(500).json({
+          error: 'Failed to fetch from ShuftiPro API',
+          message: apiError.message,
+          timestamp: new Date().toISOString()
+        });
+      }
+    }
+
+    // First, try to get userId from meta record to query by user
+    let userId = null;
+    try {
+      const meta = await ScyllaDb.getItem(table, {
+        pk: `meta_${reference}`,
+        sk: 'meta'
+      });
+      if (meta && meta.userId) {
+        userId = meta.userId;
+      }
+    } catch (e) {
+      console.warn('[Server] Could not fetch meta record:', e.message);
+    }
+
+    // Query all records by reference using GSI1
+    // Also try querying by user if we have userId
+    let items = [];
+    
+    // Method 1: Query by GSI1 (ppk = reference)
+    try {
+      const gsiItems = await ScyllaDb.query(
+        table,
+        'ppk = :ppk',
+        { ':ppk': reference },
+        { IndexName: 'GSI1' }
+      );
+      items = gsiItems;
+      console.log(`[Server] GSI1 query returned ${items.length} items for reference ${reference}`);
+    } catch (gsiError) {
+      console.warn('[Server] GSI1 query failed:', gsiError.message);
+    }
+
+    // Method 2: If we have userId, also query by user and filter by reference
+    if (userId && items.length === 0) {
+      try {
+        const userItems = await ScyllaDb.query(
+          table,
+          'pk = :pk',
+          { ':pk': `user_${userId}` }
+        );
+        // Filter by reference
+        const filteredItems = userItems.filter(item => 
+          item.ppk === reference || item.reference === reference
+        );
+        items = filteredItems;
+        console.log(`[Server] User query returned ${userItems.length} items, ${filteredItems.length} match reference ${reference}`);
+      } catch (userError) {
+        console.warn('[Server] User query failed:', userError.message);
+      }
+    }
+
+    // Method 3: Fall back to scan if both methods failed
+    if (items.length === 0) {
+      try {
+        console.warn('[Server] Falling back to scan');
+        const allItems = await ScyllaDb.scan(table, { Limit: 1000 });
+        items = allItems.filter(item => 
+          item.ppk === reference || item.reference === reference
+        );
+        console.log(`[Server] Scan returned ${items.length} items for reference ${reference}`);
+      } catch (scanError) {
+        console.error('[Server] Scan failed:', scanError.message);
+      }
+    }
+
+    // Debug: Log all item types found
+    const itemTypes = items.map(item => item.type);
+    console.log(`[Server] Item types found: ${JSON.stringify(itemTypes)}`);
+
+    // Filter to only webhook_event records
+    const webhookEvents = items
+      .filter(item => {
+        const isWebhook = item.type === 'webhook_event';
+        if (!isWebhook) {
+          console.log(`[Server] Skipping item with type: ${item.type}, pk: ${item.pk}, sk: ${item.sk}`);
+        }
+        return isWebhook;
+      })
+      .sort((a, b) => {
+        // Sort by created_at descending (newest first)
+        const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return dateB - dateA;
+      })
+      .map(item => {
+        // Handle payload - it might be stored as an object or string
+        let payload = item.payload || {};
+        if (typeof payload === 'string') {
+          try {
+            payload = JSON.parse(payload);
+          } catch (e) {
+            console.warn('[Server] Failed to parse payload as JSON:', e.message);
+            payload = {};
+          }
+        }
+
+        return {
+          reference: item.reference,
+          event: item.event,
+          payload: payload,
+          receivedAt: item.receivedAt || item.created_at,
+          createdAt: item.created_at,
+          userId: item.userId || null,
+          pk: item.pk, // Include for debugging
+          sk: item.sk  // Include for debugging
+        };
+      });
+
+    console.log(`[Server] Found ${webhookEvents.length} webhook events for reference ${reference}`);
+
+    res.json({
+      reference,
+      count: webhookEvents.length,
+      webhooks: webhookEvents,
+      source: 'database',
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('[Server] Get webhook payloads error:', error);
+    
+    let errorMessage = 'Failed to fetch webhook payloads';
+    let statusCode = 500;
+    
+    if (error.message) {
+      errorMessage = error.message;
+    }
+    
+    res.status(statusCode).json({ 
+      error: errorMessage,
+      details: process.env.NODE_ENV === 'development' ? {
+        type: error.name,
+        message: error.message,
+        stack: error.stack
+      } : undefined,
+      timestamp: new Date().toISOString()
+    });
+  }
+});
+
+/**
  * Get KYC status by reference (from database)
  * Optional query parameter: ?from_api=true to get status directly from ShuftiPro API
  */
@@ -399,7 +803,7 @@ app.get('/kyc/shufti/sessions', async (req, res) => {
       dateFrom: req.query.dateFrom,
       dateTo: req.query.dateTo,
       status: req.query.status,
-      limit: req.query.limit ? parseInt(req.query.limit, 10) : 100
+      limit: req.query.limit ? parseInt(req.query.limit, 10) : 1000  // Get all for client-side pagination
     };
 
     // Remove undefined values
@@ -409,11 +813,13 @@ app.get('/kyc/shufti/sessions', async (req, res) => {
       }
     });
 
-    const sessions = await ShuftiProKyc.querySessions(filters);
+    // Get all sessions - client will handle pagination
+    const allSessions = await ShuftiProKyc.querySessions(filters);
+    const totalCount = allSessions.length;
 
     res.json({
-      count: sessions.length,
-      sessions,
+      count: totalCount,
+      sessions: allSessions,  // Return all sessions for client-side pagination
       filters: Object.keys(filters).length > 0 ? filters : 'none',
       timestamp: new Date().toISOString()
     });
@@ -443,6 +849,7 @@ app.get('/kyc/shufti/sessions', async (req, res) => {
     });
   }
 });
+
 
 /**
  * Test webhook endpoint - logs everything for debugging
@@ -496,41 +903,6 @@ app.post('/kyc/shufti/webhook/test', express.raw({ type: 'application/json' }), 
 /**
  * Manual signature test endpoint
  */
-// app.post('/kyc/test/signature', express.json(), async (req, res) => {
-//   try {
-//     const { body, signature } = req.body;
-//     const crypto = require('crypto');
-//     const CLIENT_ID = process.env.SHUFTI_CLIENT_ID;
-//     const SECRET_KEY = process.env.SHUFTI_SECRET_KEY;
-
-//     const bodyString = typeof body === 'string' ? body : JSON.stringify(body);
-
-//     const tests = [
-//       { name: 'SECRET_KEY only', key: SECRET_KEY },
-//       { name: 'CLIENT_ID:SECRET_KEY', key: `${CLIENT_ID}:${SECRET_KEY}` },
-//       { name: 'Base64(CLIENT_ID:SECRET_KEY)', key: Buffer.from(`${CLIENT_ID}:${SECRET_KEY}`).toString('base64') },
-//     ];
-
-//     const results = tests.map(test => {
-//       const computed = crypto.createHmac('sha256', test.key).update(bodyString).digest('hex');
-//       return {
-//         method: test.name,
-//         computed,
-//         match: signature ? computed === signature : null
-//       };
-//     });
-
-//     res.json({
-//       ok: true,
-//       receivedSignature: signature || 'none provided',
-//       bodyLength: bodyString.length,
-//       tests: results
-//     });
-//   } catch (error) {
-//     res.status(500).json({ ok: false, error: error.message });
-//   }
-// });
-
 
 app.post('/kyc/test/signature', express.json(), async (req, res) => {
   try {
@@ -935,6 +1307,182 @@ app.get('/kyc/status', async (req, res) => {
       </html>
     `);
   }
+});
+
+/**
+ * KYC Container - Middle layer iframe that loads ShuftiPro
+ * Query params: ?url=https://app.shuftipro.com/...
+ */
+app.get('/kyc/container', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'kyc-container.html'));
+});
+
+/**
+ * KYC Success - Success page that dispatches DONE event to parent
+ * Query params: ?reference=xxx&event=yyy&status=zzz
+ */
+app.get('/kyc/success', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'kyc-success.html'));
+});
+
+/**
+ * KYC Redirect handler - Serves redirect page that communicates with parent window
+ * This is the page ShuftiPro redirects to after verification
+ */
+app.get('/kyc/redirect', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'kyc-redirect.html'));
+});
+
+/**
+ * KYC Completion page - Shows verification result
+ * Query params: ?status=success|declined|timeout|cancelled
+ */
+app.get('/kyc/complete', (req, res) => {
+  const status = req.query.status || 'unknown';
+  
+  let statusConfig = {
+    icon: '⏳',
+    title: 'Verification Status',
+    message: 'Your verification status is being processed.',
+    color: '#f59e0b',
+    bgColor: '#fef3c7'
+  };
+
+  if (status === 'success') {
+    statusConfig = {
+      icon: '✅',
+      title: 'Verification Successful',
+      message: 'Congratulations! Your identity has been verified successfully.',
+      color: '#10b981',
+      bgColor: '#d1fae5'
+    };
+  } else if (status === 'declined') {
+    statusConfig = {
+      icon: '❌',
+      title: 'Verification Declined',
+      message: 'Your verification was declined. Please check the requirements and try again.',
+      color: '#ef4444',
+      bgColor: '#fee2e2'
+    };
+  } else if (status === 'timeout') {
+    statusConfig = {
+      icon: '⏱️',
+      title: 'Verification Timeout',
+      message: 'Your verification session has expired. Please start a new verification.',
+      color: '#f59e0b',
+      bgColor: '#fef3c7'
+    };
+  } else if (status === 'cancelled') {
+    statusConfig = {
+      icon: '🚫',
+      title: 'Verification Cancelled',
+      message: 'Your verification was cancelled. You can start a new verification anytime.',
+      color: '#6b7280',
+      bgColor: '#f3f4f6'
+    };
+  } else if (status === 'pending') {
+    statusConfig = {
+      icon: '⏳',
+      title: 'Verification Pending',
+      message: 'Your verification is still in progress. Please check back later or complete the verification.',
+      color: '#f59e0b',
+      bgColor: '#fef3c7'
+    };
+  }
+
+  res.send(`
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>KYC Verification - ${statusConfig.title}</title>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            body {
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 20px;
+            }
+            .card {
+                background: white;
+                border-radius: 16px;
+                padding: 40px;
+                max-width: 500px;
+                width: 100%;
+                box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+                text-align: center;
+            }
+            .icon {
+                font-size: 64px;
+                margin-bottom: 20px;
+            }
+            h1 {
+                color: #333;
+                margin-bottom: 15px;
+                font-size: 28px;
+            }
+            .message {
+                color: #666;
+                line-height: 1.6;
+                margin-bottom: 30px;
+                font-size: 16px;
+            }
+            .status-badge {
+                display: inline-block;
+                padding: 8px 16px;
+                border-radius: 20px;
+                font-size: 14px;
+                font-weight: 600;
+                margin-bottom: 20px;
+                background: ${statusConfig.bgColor};
+                color: ${statusConfig.color};
+            }
+            .button {
+                display: inline-block;
+                padding: 12px 24px;
+                background: #667eea;
+                color: white;
+                text-decoration: none;
+                border-radius: 8px;
+                font-weight: 600;
+                transition: background 0.3s;
+            }
+            .button:hover {
+                background: #5568d3;
+            }
+            .button-secondary {
+                background: #6c757d;
+                margin-left: 10px;
+            }
+            .button-secondary:hover {
+                background: #5a6268;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="card">
+            <div class="icon">${statusConfig.icon}</div>
+            <div class="status-badge">${status.toUpperCase()}</div>
+            <h1>${statusConfig.title}</h1>
+            <p class="message">${statusConfig.message}</p>
+            <div>
+                <a href="/" class="button">Go to Dashboard</a>
+                ${status === 'declined' || status === 'timeout' || status === 'cancelled' ? 
+                  '<a href="/kyc-iframe.html" class="button button-secondary">Try Again</a>' : ''}
+            </div>
+        </div>
+    </body>
+    </html>
+  `);
 });
 
 /**

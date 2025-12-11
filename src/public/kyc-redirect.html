@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Processing Verification...</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            margin: 0;
+        }
+        .loader {
+            text-align: center;
+            color: white;
+        }
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(255,255,255,0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="loader">
+        <div class="spinner"></div>
+        <p>Processing verification result...</p>
+    </div>
+
+    <script>
+        (async function() {
+            // Parse URL parameters
+            const params = new URLSearchParams(window.location.search);
+            const reference = params.get('reference');
+            const event = params.get('event');
+            const verificationResult = params.get('verification_result'); //"1"= accepted "0"= declined
+
+            console.log('[KYC Redirect] Received parameters:', { reference, event, verificationResult });
+
+            // ShuftiPro only sends reference in redirect URL
+            // We need to fetch the actual status from our API
+            let status = 'unknown';
+            let fetchedEvent = null;
+            
+            if (reference) {
+                try {
+                    console.log('[KYC Redirect] Fetching status from API for reference:', reference);
+                    const response = await fetch(`/kyc/shufti/status/${reference}`);
+                    const data = await response.json();
+                    
+                    if (response.ok && data.status) {
+                        fetchedEvent = data.status;
+                        status = data.status;
+                        console.log('[KYC Redirect] Fetched status from API:', status);
+                    } else {
+                        console.warn('[KYC Redirect] Could not fetch status from API:', data);
+                        status = event || 'processing';
+                    }
+                } catch (error) {
+                    console.error('[KYC Redirect] Error fetching status:', error);
+                    status = event || 'processing';
+                }
+            } else {
+                // Fallback if no reference
+                status = event || (verificationResult === '1' ? 'verification.accepted' : verificationResult === '0' ? 'verification.declined' : 'unknown');
+            }
+            
+            console.log('[KYC Redirect] Final determined status:', status);
+            
+            //DETERMINE ROUTE BASED STATUS
+            let route = '/'; // default to home
+            if (status === 'verification.accepted' || status === 'accepted') {
+                route = '/kyc/complete?status=success';
+            } else if (status === 'verification.declined' || status === 'declined') {
+                route = '/kyc/complete?status=declined';
+            } else if (status.includes('timeout')) {
+                route = '/kyc/complete?status=timeout';
+            } else if (status.includes('cancelled')) {
+                route = '/kyc/complete?status=cancelled';
+            } else if (status.includes('pending')) {
+                route = '/kyc/complete?status=pending';
+            }
+
+            //CREATE MESSAGE PAYLOAD
+            const message = {
+                type: 'KYC_VERIFICATION_COMPLETE',
+                data: {
+                    reference,
+                    event,
+                    status,
+                    verificationResult,
+                    route,
+                    timestamp: new Date().toISOString()
+                }
+            };
+
+            // Check if we're in an iframe or popup
+            const isInIframe = window.self !== window.top;
+            const isPopup = window.opener !== null;
+
+            // In 3-level iframe structure:
+            // - We are in the innermost iframe (ShuftiPro iframe)
+            // - Our parent is the container iframe
+            // - We need to navigate the container iframe to the success page
+            // - The success page will then dispatch event to the outermost parent
+            
+            console.log('[KYC Redirect] Detected context - iframe:', isInIframe, 'popup:', isPopup);
+
+            if (isInIframe) {
+                // We're in iframe - need to navigate up to the container or directly dispatch event
+                const successUrl = `/kyc-success.html?reference=${encodeURIComponent(reference || '')}&event=${encodeURIComponent(fetchedEvent || event || status)}&status=${encodeURIComponent(status)}&verification_result=${encodeURIComponent(verificationResult || '')}`;
+                
+                console.log('[KYC Redirect] In iframe - checking window hierarchy...');
+                console.log('[KYC Redirect] window.parent exists:', window.parent !== window);
+                console.log('[KYC Redirect] window.top exists:', window.top !== window);
+                console.log('[KYC Redirect] Levels deep:', window.parent !== window.top ? '3 levels' : '2 levels');
+                
+                try {
+                    // Try to navigate parent
+                    console.log('[KYC Redirect] Attempting to navigate parent to:', successUrl);
+                    window.parent.location.href = successUrl;
+                    console.log('[KYC Redirect] ✅ Parent navigation command sent');
+                } catch (e) {
+                    console.error('[KYC Redirect] ❌ Failed to navigate parent:', e);
+                    
+                    // Try to dispatch event directly to top window
+                    try {
+                        console.log('[KYC Redirect] Trying direct event dispatch to top window...');
+                        const directEvent = {
+                            type: 'KYC_VERIFICATION_DONE',
+                            status: (fetchedEvent || status) === 'verification.accepted' ? 'success' : 'failed',
+                            event: fetchedEvent || status,
+                            reference: reference,
+                            timestamp: new Date().toISOString()
+                        };
+                        window.top.postMessage(directEvent, '*');
+                        console.log('[KYC Redirect] ✅ Direct event sent to top window');
+                    } catch (e2) {
+                        console.error('[KYC Redirect] ❌ Failed to send direct event:', e2);
+                    }
+                    
+                    // Fallback: navigate self
+                    setTimeout(() => {
+                        window.location.href = successUrl;
+                    }, 1000);
+                }
+            } else if (isPopup) {
+                // If popup, send message and close
+                try {
+                    window.opener.postMessage(message, '*');
+                    console.log('[KYC Redirect] Sent message to opener:', message);
+                    setTimeout(() => window.close(), 1000);
+                } catch (error) {
+                    console.error('[KYC Redirect] Error with popup:', error);
+                }
+            } else {
+                // Standalone page - redirect to completion page
+                console.log('[KYC Redirect] Standalone mode, redirecting to:', route);
+                setTimeout(() => {
+                    window.location.href = route;
+                }, 1500);
+            }
+
+            // Fallback: If still on page after 3 seconds, show manual redirect button
+            setTimeout(() => {
+                const loader = document.querySelector('.loader');
+                if (loader && document.body.contains(loader)) {
+                    const button = document.createElement('button');
+                    button.textContent = 'Continue to Dashboard';
+                    button.style.cssText = 'margin-top: 20px; padding: 12px 24px; background: white; color: #667eea; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: 600;';
+                    button.onclick = () => {
+                        window.location.href = route;
+                    };
+                    loader.appendChild(button);
+                    document.querySelector('p').textContent = 'Click the button below to continue';
+                }
+            }, 3000);
+        })();
+    </script>
+</body>
+</html>
+

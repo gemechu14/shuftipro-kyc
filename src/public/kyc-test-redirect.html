@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KYC Redirect Handler - Test Page</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.2em;
+        }
+
+        .test-section {
+            margin-bottom: 30px;
+        }
+
+        .test-buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #5568d3;
+        }
+
+        button.secondary {
+            background: #6c757d;
+        }
+
+        button.secondary:hover {
+            background: #5a6268;
+        }
+
+        button.success {
+            background: #28a745;
+        }
+
+        button.danger {
+            background: #dc3545;
+        }
+
+        iframe {
+            width: 100%;
+            height: 500px;
+            border: 2px solid #667eea;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+
+        .log-container {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 15px;
+            max-height: 400px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+
+        .log-entry {
+            margin-bottom: 8px;
+            padding: 8px;
+            border-left: 3px solid #667eea;
+            background: white;
+        }
+
+        .log-entry.success {
+            border-left-color: #28a745;
+        }
+
+        .log-entry.error {
+            border-left-color: #dc3545;
+        }
+
+        .log-entry.warning {
+            border-left-color: #ffc107;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .status-indicator.success {
+            background: #28a745;
+        }
+
+        .status-indicator.error {
+            background: #dc3545;
+        }
+
+        .status-indicator.pending {
+            background: #ffc107;
+        }
+
+        .info-box {
+            background: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+        }
+
+        .info-box strong {
+            color: #1976D2;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>🧪 KYC Redirect Handler - Test Page</h1>
+            <div class="info-box">
+                <strong>💡 Purpose:</strong> Test the redirect handler and parent-child communication without making actual ShuftiPro API calls .
+            </div>
+
+            <div class="test-section">
+                <h2>Test Scenarios</h2>
+                <p style="margin-bottom: 15px; color: #666;">
+                    Click a button below to simulate different verification outcomes. The redirect page will open in an iframe and send messages to this parent window.
+                </p>
+                
+                <div class="test-buttons">
+                    <button class="success" onclick="testRedirect('verification.accepted', '1')">
+                        ✅ Test Success (Accepted)
+                    </button>
+                    <button class="danger" onclick="testRedirect('verification.declined', '0')">
+                        ❌ Test Failure (Declined)
+                    </button>
+                    <button class="secondary" onclick="testRedirect('request.timeout', null)">
+                        ⏱️ Test Timeout
+                    </button>
+                    <button class="secondary" onclick="testRedirect('verification.cancelled', null)">
+                        🚫 Test Cancelled
+                    </button>
+                    <button class="secondary" onclick="testRedirect('request.pending', null)">
+                        ⏳ Test Pending
+                    </button>
+                    <button onclick="clearLogs()" class="secondary">
+                        🗑️ Clear Logs
+                    </button>
+                </div>
+            </div>
+
+            <div class="test-section">
+                <h2>Parent Window Status</h2>
+                <div id="parentStatus">
+                    <span class="status-indicator pending"></span>
+                    <span>Waiting for verification message...</span>
+                </div>
+            </div>
+
+            <div class="test-section">
+                <h2>Message Log</h2>
+                <div id="logContainer" class="log-container">
+                    <div class="log-entry">
+                        <strong>System:</strong> Test page loaded. Ready to receive messages.
+                    </div>
+                </div>
+            </div>
+
+            <div class="test-section">
+                <h2>Redirect Handler Preview</h2>
+                <iframe id="redirectFrame" src="about:blank"></iframe>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Listen for messages from redirect page
+        window.addEventListener('message', function(event) {
+            const message = event.data;
+            
+            if (message && message.type === 'KYC_VERIFICATION_COMPLETE') {
+                addLog('success', '✅ Message Received', {
+                    type: message.type,
+                    data: message.data
+                });
+
+                // Update status
+                const statusEl = document.getElementById('parentStatus');
+                const isSuccess = message.data.status === 'verification.accepted' || 
+                                 message.data.status === 'accepted' || 
+                                 message.data.verificationResult === '1';
+                
+                statusEl.innerHTML = `
+                    <span class="status-indicator ${isSuccess ? 'success' : 'error'}"></span>
+                    <strong>Status:</strong> ${message.data.status} | 
+                    <strong>Route:</strong> ${message.data.route} |
+                    <strong>Reference:</strong> ${message.data.reference || 'N/A'}
+                `;
+
+                // Show what would happen
+                addLog('info', '📋 Navigation Info', {
+                    route: message.data.route,
+                    wouldNavigate: true,
+                    note: 'In production, this would navigate to: ' + message.data.route
+                });
+
+                // Simulate navigation (commented out - uncomment to test actual navigation)
+                // setTimeout(() => {
+                //     window.location.href = message.data.route;
+                // }, 2000);
+            } else {
+                addLog('warning', '⚠️ Unknown Message', message);
+            }
+        });
+
+        function testRedirect(event, verificationResult) {
+            const reference = 'ref-test-' + Date.now();
+            let url = `/kyc/redirect?reference=${reference}&event=${event}`;
+            
+            if (verificationResult !== null) {
+                url += `&verification_result=${verificationResult}`;
+            }
+
+            addLog('info', `🧪 Testing: ${event}`, {
+                reference,
+                event,
+                verificationResult,
+                url
+            });
+
+            // Load redirect page in iframe
+            const iframe = document.getElementById('redirectFrame');
+            iframe.src = url;
+
+            // Update status
+            const statusEl = document.getElementById('parentStatus');
+            statusEl.innerHTML = `
+                <span class="status-indicator pending"></span>
+                <span>Testing: ${event} - Waiting for message...</span>
+            `;
+        }
+
+        function addLog(type, title, data) {
+            const logContainer = document.getElementById('logContainer');
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            
+            const timestamp = new Date().toLocaleTimeString();
+            let content = `<strong>[${timestamp}] ${title}</strong>`;
+            
+            if (data) {
+                content += `<pre style="margin-top: 5px; white-space: pre-wrap;">${JSON.stringify(data, null, 2)}</pre>`;
+            }
+            
+            entry.innerHTML = content;
+            logContainer.appendChild(entry);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        function clearLogs() {
+            const logContainer = document.getElementById('logContainer');
+            logContainer.innerHTML = '<div class="log-entry"><strong>System:</strong> Logs cleared.</div>';
+        }
+
+        // Initialize
+        addLog('info', '🚀 Test Page Initialized', {
+            note: 'This page simulates the parent window that receives messages from the redirect handler',
+            instructions: 'Click a test button above to simulate different verification outcomes'
+        });
+    </script>
+</body>
+</html>
+
+
+
+

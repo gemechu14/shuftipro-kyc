@@ -214,12 +214,26 @@ class ShuftiProKyc {
         });
 
         // Log rate limit
+        // Try to get userEmail from recent requests
+        let userEmail = null;
+        try {
+          if (recentRequests.length > 0 && recentRequests[0].userEmail) {
+            userEmail = recentRequests[0].userEmail;
+          }
+        } catch (e) {
+          // Ignore if lookup fails
+        }
+
         Logger.writeLog({
           flag: 'kyc_rate_limit',
           action: 'Rate limit exceeded',
           message: `User ${userId} exceeded rate limit of ${ShuftiProKyc.#config.PER_MINUTE_LIMIT} requests per minute`,
           critical: true,
-          data: { userId, time: nowISO }
+          data: { 
+            userId, 
+            userEmail,
+            time: nowISO 
+          }
         });
 
         return false;
@@ -231,12 +245,33 @@ class ShuftiProKyc {
       console.error('[ShuftiProKyc] Rate limit check error:', error);
       
       // SECURITY: Fail closed - deny request if rate limit check fails
+      // Try to get userEmail from recent requests if available
+      let userEmail = null;
+      try {
+        const items = await ScyllaDb.query(
+          table,
+          'pk = :pk',
+          { ':pk': `user_${userId}` }
+        );
+        const recentRequest = items.find(item => item.type === 'verification_request');
+        if (recentRequest && recentRequest.userEmail) {
+          userEmail = recentRequest.userEmail;
+        }
+      } catch (e) {
+        // Ignore if lookup fails
+      }
+
       Logger.writeLog({
         flag: 'kyc_rate_limit_error',
         action: 'Rate limit check failed',
         message: `Rate limit check failed for user ${userId} - denying request for security`,
         critical: true,
-        data: { userId, error: error.message, time: new Date().toISOString() } // Can't reuse here, error context
+        data: { 
+          userId, 
+          userEmail,
+          error: error.message, 
+          time: new Date().toISOString() 
+        }
       });
       
       return false; // Fail closed for security
@@ -390,12 +425,18 @@ class ShuftiProKyc {
 
     // All retries failed
     ErrorHandler.add_error('ShuftiPro API call failed', { error: lastError.message });
+    
+    // Note: userId/userEmail not available in #callShuftiApi context
+    // This is a low-level API call method that doesn't have user context
     Logger.writeLog({
       flag: 'kyc_api_error',
       action: 'API call failed',
       message: lastError.message,
       critical: true,
-      data: { attempts: API_CONFIG.MAX_RETRIES, time: new Date().toISOString() }
+      data: { 
+        attempts: API_CONFIG.MAX_RETRIES, 
+        time: new Date().toISOString() 
+      }
     });
     throw lastError;
   }
@@ -410,7 +451,8 @@ class ShuftiProKyc {
     appLocale = 'en',
     userCountry = '',
     verificationMode = 'image_only',
-    documentConfig = {}
+    documentConfig = {},
+    testing = false
   }) {
     // Wrap entire method in timeout
     let timeoutId;
@@ -426,7 +468,8 @@ class ShuftiProKyc {
       appLocale,
       userCountry,
       verificationMode,
-      documentConfig
+      documentConfig,
+      testing
     });
     
     // Clear timeout when either promise resolves/rejects
@@ -452,7 +495,8 @@ class ShuftiProKyc {
     appLocale = 'en',
     userCountry = '',
     verificationMode = 'image_only',
-    documentConfig = {}
+    documentConfig = {},
+    testing = false
   }) {
     ShuftiProKyc.#ensureConfigured();
 
@@ -502,7 +546,11 @@ class ShuftiProKyc {
         flag: 'kyc_session_reused',
         action: existing.alreadyValidated ? 'Reused validated session' : 'Reused active session',
         message: `User ${validated.userId} reused existing KYC session`,
-        data: { userId: validated.userId, time: new Date().toISOString() }
+        data: { 
+          userId: validated.userId, 
+          userEmail: validated.userEmail,
+          time: new Date().toISOString() 
+        }
       });
 
       return {
@@ -520,7 +568,12 @@ class ShuftiProKyc {
         flag: 'kyc_validation_error',
         action: 'Validation failed',
         message: 'documentConfig must be an object',
-        data: { userId: validated.userId, documentConfigType: typeof documentConfig, time: new Date().toISOString() }
+        data: { 
+          userId: validated.userId, 
+          userEmail: validated.userEmail,
+          documentConfigType: typeof documentConfig, 
+          time: new Date().toISOString() 
+        }
       });
       throw new Error('documentConfig must be an object');
     }
@@ -532,7 +585,12 @@ class ShuftiProKyc {
           flag: 'kyc_validation_error',
           action: 'Validation failed',
           message: 'documentConfig.supportedTypes must be an array',
-          data: { userId: validated.userId, supportedTypesType: typeof documentConfig.supportedTypes, time: new Date().toISOString() }
+          data: { 
+            userId: validated.userId, 
+            userEmail: validated.userEmail,
+            supportedTypesType: typeof documentConfig.supportedTypes, 
+            time: new Date().toISOString() 
+          }
         });
         throw new Error('documentConfig.supportedTypes must be an array');
       }
@@ -543,7 +601,12 @@ class ShuftiProKyc {
           flag: 'kyc_validation_error',
           action: 'Validation failed',
           message: 'documentConfig.supportedTypes contains invalid types',
-          data: { userId: validated.userId, invalidTypes, time: new Date().toISOString() }
+          data: { 
+            userId: validated.userId, 
+            userEmail: validated.userEmail,
+            invalidTypes, 
+            time: new Date().toISOString() 
+          }
         });
         throw new Error(`documentConfig.supportedTypes contains invalid types: ${invalidTypes.join(', ')}`);
       }
@@ -613,7 +676,8 @@ class ShuftiProKyc {
       verificationMode: validated.verificationMode,
       apiResponse,
       requestPayload: ShuftiProKyc.#safeStringify(shuftiPayload),  // Full request sent to Shufti
-      apiResponseRaw: ShuftiProKyc.#safeStringify(apiResponse)     // Full API response
+      apiResponseRaw: ShuftiProKyc.#safeStringify(apiResponse),    // Full API response
+      testing: testing || undefined  // Add testing flag if true
     });
 
     // Write meta row with conditional write to prevent duplicates (race condition protection)
@@ -633,7 +697,8 @@ class ShuftiProKyc {
         lastEventAt: now,
         verificationUrl,
         requestPayload: ShuftiProKyc.#safeStringify(shuftiPayload),  // Full request
-        apiResponseRaw: ShuftiProKyc.#safeStringify(apiResponse)     // Full response
+        apiResponseRaw: ShuftiProKyc.#safeStringify(apiResponse),    // Full response
+        testing: testing || undefined  // Add testing flag if true
       };
       
       await ScyllaDb.putItem(
@@ -893,12 +958,47 @@ class ShuftiProKyc {
     // Verify signature (unless disabled)
     if (!skipSignatureVerification && !ShuftiProKyc.#verifyWebhookSignature(rawBodyString, signatureHeader)) {
       ErrorHandler.add_error('Invalid webhook signature', { signatureHeader });
+      // Try to extract user info from payload if available
+      let userId = null;
+      let userEmail = null;
+      try {
+        const payload = JSON.parse(rawBodyString);
+        const reference = payload?.reference;
+        if (reference) {
+          // Try to get user info from meta record
+          const table = ShuftiProKyc.#config.TABLE;
+          try {
+            const meta = await ScyllaDb.getItem(table, {
+              pk: `meta_${reference}`,
+              sk: 'meta'
+            });
+            if (meta) {
+              userId = meta.userId || null;
+              userEmail = meta.userEmail || payload?.email || null;
+            } else {
+              userEmail = payload?.email || null;
+            }
+          } catch (e) {
+            // If DB lookup fails, use payload email
+            userEmail = payload?.email || null;
+          }
+        } else {
+          userEmail = payload?.email || null;
+        }
+      } catch (e) {
+        // If parsing fails, ignore
+      }
+
       Logger.writeLog({
         flag: 'kyc_signature_invalid',
         action: 'Invalid webhook signature',
         message: 'Webhook signature verification failed',
         critical: true,
-        data: { time: new Date().toISOString() }
+        data: { 
+          userId,
+          userEmail,
+          time: new Date().toISOString() 
+        }
       });
       return { ok: false, error: 'Invalid signature' };
     }
@@ -924,12 +1024,38 @@ class ShuftiProKyc {
     // Validate event against allowlist
     if (!isValidWebhookEvent(event)) {
       ErrorHandler.add_error('Invalid webhook event type', { event, reference });
+      // Try to get user info from meta record
+      let userId = null;
+      let userEmail = null;
+      try {
+        const table = ShuftiProKyc.#config.TABLE;
+        const meta = await ScyllaDb.getItem(table, {
+          pk: `meta_${reference}`,
+          sk: 'meta'
+        });
+        if (meta) {
+          userId = meta.userId || null;
+          userEmail = meta.userEmail || payload?.email || null;
+        } else {
+          userEmail = payload?.email || null;
+        }
+      } catch (e) {
+        // If lookup fails, try payload
+        userEmail = payload?.email || null;
+      }
+
       Logger.writeLog({
         flag: 'kyc_webhook_invalid_event',
         action: 'Invalid webhook event',
         message: `Unknown event type received: ${event}`,
         critical: true,
-        data: { event, reference, time: new Date().toISOString() }
+        data: { 
+          event, 
+          reference, 
+          userId,
+          userEmail,
+          time: new Date().toISOString() 
+        }
       });
       return { ok: false, error: `Invalid event type: ${event}` };
     }
@@ -979,7 +1105,15 @@ class ShuftiProKyc {
             flag: 'kyc_webhook_received',
             action: 'Webhook rejected (terminal state)',
             message: `Webhook rejected for reference ${reference} - cannot move from terminal state ${currentStatus} to ${event}`,
-            data: { reference, time: now, event, currentStatus, lastEvent: meta.lastEvent, userId }
+            data: { 
+              reference, 
+              time: now, 
+              event, 
+              currentStatus, 
+              lastEvent: meta.lastEvent, 
+              userId,
+              userEmail: meta.userEmail || payload?.email || null
+            }
           });
           return { ok: false, error: `Cannot process ${event} webhook - verification already in terminal state: ${currentStatus}` };
         }
@@ -1029,7 +1163,14 @@ class ShuftiProKyc {
           action: 'Status update prevented (safety check)',
           message: `Prevented status update from ${meta.status} to ${event} for reference ${reference}`,
           critical: true,
-          data: { reference, time: now, event, currentStatus: meta.status, userId }
+          data: { 
+            reference, 
+            time: now, 
+            event, 
+            currentStatus: meta.status, 
+            userId,
+            userEmail: meta.userEmail || payload?.email || null
+          }
         });
       }
 
@@ -1053,6 +1194,7 @@ class ShuftiProKyc {
           reference,
           time: now,
           userId,
+          userEmail: meta.userEmail || payload?.email || null,
           event,
           oldStatus: meta.status,
           newStatus: event,
@@ -1119,11 +1261,7 @@ class ShuftiProKyc {
     };
 
     // Debug logging
-    console.log('[ShuftiProKyc] Status API Request:');
-    console.log('  URL:', url);
-    console.log('  Reference:', validated.reference);
-    console.log('  CLIENT_ID:', ShuftiProKyc.#config.CLIENT_ID ? ShuftiProKyc.#config.CLIENT_ID.substring(0, 10) + '...' : 'MISSING');
-    console.log('  Auth Token:', auth.substring(0, 20) + '...');
+  
 
     let lastError;
     
@@ -1147,13 +1285,9 @@ class ShuftiProKyc {
 
         const responseText = await response.text();
 
-        // Debug logging
-        console.log('[ShuftiProKyc] Status API Response:');
-        console.log('  Status Code:', response.status);
-        console.log('  Response Body:', responseText.substring(0, 200));
+        
 
         if (!response.ok) {
-          console.log('[ShuftiProKyc] API Error Response:', response);
           // Handle 404 - reference not found
           if (response.status === 404) {
             throw new Error(`Reference not found: ${validated.reference}`);
@@ -1175,6 +1309,23 @@ class ShuftiProKyc {
           console.log(`[ShuftiProKyc] Status API call succeeded on attempt ${attempt}`);
         }
 
+        // Try to get user info from meta record
+        let userId = null;
+        let userEmail = null;
+        try {
+          const table = ShuftiProKyc.#config.TABLE;
+          const meta = await ScyllaDb.getItem(table, {
+            pk: `meta_${validated.reference}`,
+            sk: 'meta'
+          });
+          if (meta) {
+            userId = meta.userId || null;
+            userEmail = meta.userEmail || null;
+          }
+        } catch (e) {
+          // If lookup fails, ignore
+        }
+
         // Log successful status retrieval
         Logger.writeLog({
           flag: 'kyc_status_api',
@@ -1182,6 +1333,8 @@ class ShuftiProKyc {
           message: `Status retrieved from ShuftiPro API for reference ${validated.reference}`,
           data: {
             reference: validated.reference,
+            userId,
+            userEmail,
             status: data.event || data.status || 'unknown',
             time: new Date().toISOString()
           }
@@ -1216,6 +1369,24 @@ class ShuftiProKyc {
       reference: validated.reference,
       error: lastError.message
     });
+    
+    // Try to get user info from meta record
+    let userId = null;
+    let userEmail = null;
+    try {
+      const table = ShuftiProKyc.#config.TABLE;
+      const meta = await ScyllaDb.getItem(table, {
+        pk: `meta_${validated.reference}`,
+        sk: 'meta'
+      });
+      if (meta) {
+        userId = meta.userId || null;
+        userEmail = meta.userEmail || null;
+      }
+    } catch (e) {
+      // If lookup fails, ignore
+    }
+    
     Logger.writeLog({
       flag: 'kyc_status_api_error',
       action: 'Status API call failed',
@@ -1223,6 +1394,8 @@ class ShuftiProKyc {
       critical: true,
       data: {
         reference: validated.reference,
+        userId,
+        userEmail,
         attempts: API_CONFIG.MAX_RETRIES,
         error: lastError.message,
         time: new Date().toISOString()
@@ -1431,6 +1604,7 @@ class ShuftiProKyc {
           reference,
           time: now,
           userId,
+          userEmail: meta.userEmail || null,
           oldStatus: meta.status,
           newStatus,
           lastEventAt: now,
@@ -1457,7 +1631,12 @@ class ShuftiProKyc {
         flag: 'kyc_status_updated',
         action: 'Status manually updated',
         message: `Status for reference ${reference} changed from ${meta.status} to ${newStatus}`,
-        data: { reference, time: now } // Reuse now from above
+        data: { 
+          reference, 
+          userId,
+          userEmail: meta.userEmail || null,
+          time: now 
+        }
       });
 
       return true;
@@ -1522,10 +1701,26 @@ class ShuftiProKyc {
       // Query strategy: prioritize reference if provided, then userId
       if (validated.reference) {
         // Query by reference using GSI1
+        let keyCondition = 'ppk = :ppk';
+        const exprVals = { ':ppk': validated.reference };
+        
+        // Add date range filtering on GSI1 sort key (created_at) if dates provided
+        if (dateFrom && dateTo) {
+          keyCondition = 'ppk = :ppk AND created_at BETWEEN :dateFrom AND :dateTo';
+          exprVals[':dateFrom'] = dateFrom.toISOString();
+          exprVals[':dateTo'] = dateTo.toISOString();
+        } else if (dateFrom) {
+          keyCondition = 'ppk = :ppk AND created_at >= :dateFrom';
+          exprVals[':dateFrom'] = dateFrom.toISOString();
+        } else if (dateTo) {
+          keyCondition = 'ppk = :ppk AND created_at <= :dateTo';
+          exprVals[':dateTo'] = dateTo.toISOString();
+        }
+        
         items = await ScyllaDb.query(
           table,
-          'ppk = :ppk',
-          { ':ppk': validated.reference },
+          keyCondition,
+          exprVals,
           { IndexName: 'GSI1' }
         );
         allItems = items;
@@ -1536,15 +1731,34 @@ class ShuftiProKyc {
           pk = `user_${pk.replace(/^(user_|use_)/, '')}`;
         }
         
+        // Build key condition with optional date range on sort key (sk)
+        let keyCondition = 'pk = :pk';
+        const exprVals = { ':pk': pk };
+        
+        // Add date range filtering on sort key (sk) if dates provided
+        // Note: sk is the timestamp, so we can use range queries
+        if (dateFrom && dateTo) {
+          keyCondition = 'pk = :pk AND sk BETWEEN :dateFrom AND :dateTo';
+          exprVals[':dateFrom'] = dateFrom.toISOString();
+          exprVals[':dateTo'] = dateTo.toISOString();
+        } else if (dateFrom) {
+          keyCondition = 'pk = :pk AND sk >= :dateFrom';
+          exprVals[':dateFrom'] = dateFrom.toISOString();
+        } else if (dateTo) {
+          keyCondition = 'pk = :pk AND sk <= :dateTo';
+          exprVals[':dateTo'] = dateTo.toISOString();
+        }
+        
         items = await ScyllaDb.query(
           table,
-          'pk = :pk',
-          { ':pk': pk }
+          keyCondition,
+          exprVals
         );
         allItems = items;
       } else {
         // No specific filter - scan all (limited)
         // Note: This is expensive, so we limit it
+        // For date filtering without userId/reference, we still need to scan and filter
         items = await ScyllaDb.scan(table, { Limit: validated.limit * 2 }); // Get more to filter
         allItems = items;
       }
@@ -1552,8 +1766,9 @@ class ShuftiProKyc {
       // Filter to only verification_request items
       let verificationRequests = allItems.filter(item => item.type === RECORD_TYPES.VERIFICATION_REQUEST);
 
-      // Apply date filtering if provided
-      if (dateFrom || dateTo) {
+      // Apply date filtering if provided (only needed for scan case, as userId/reference queries already filter at DB level)
+      // For scan operations (no userId/reference), we still need in-memory filtering
+      if ((dateFrom || dateTo) && !validated.reference && !validated.userId) {
         verificationRequests = verificationRequests.filter(request => {
           if (!request.created_at) return false;
           const requestDate = new Date(request.created_at);
