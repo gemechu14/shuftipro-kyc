@@ -485,8 +485,10 @@ app.get('/kyc/shufti/webhook/payloads/:reference', async (req, res) => {
       });
     }
 
+console.log(fromApi);
     // If from_api is requested, get status directly from ShuftiPro API
     if (fromApi) {
+
       try {
         const apiStatus = await ShuftiProKyc.getStatusFromShuftiPro(reference);
         

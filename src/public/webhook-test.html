@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Webhook Testing - ShuftiPro KYC</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        h2 {
+            color: #555;
+            margin-bottom: 20px;
+            font-size: 20px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 600;
+        }
+        input, select, textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+        .button {
+            display: inline-block;
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+            margin-right: 10px;
+            margin-top: 10px;
+        }
+        .button:hover {
+            background: #5568d3;
+        }
+        .button-secondary {
+            background: #6c757d;
+        }
+        .button-secondary:hover {
+            background: #5a6268;
+        }
+        .button-danger {
+            background: #ef4444;
+        }
+        .button-danger:hover {
+            background: #dc2626;
+        }
+        .button-success {
+            background: #10b981;
+        }
+        .button-success:hover {
+            background: #059669;
+        }
+        .results {
+            margin-top: 20px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            display: none;
+        }
+        .results.show {
+            display: block;
+        }
+        .result-item {
+            margin-bottom: 15px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+        .result-item.success {
+            border-left-color: #10b981;
+        }
+        .result-item.error {
+            border-left-color: #ef4444;
+        }
+        .result-label {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 5px;
+        }
+        .result-value {
+            color: #666;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            word-break: break-all;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #667eea;
+        }
+        .loading.show {
+            display: block;
+        }
+        .info-box {
+            background: #e3f2fd;
+            border-left: 4px solid #2196f3;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+        }
+        .info-box.warning {
+            background: #fff3cd;
+            border-left-color: #ffc107;
+        }
+        .info-box.success {
+            background: #d1fae5;
+            border-left-color: #10b981;
+        }
+        .sessions-list {
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+        .session-item {
+            padding: 8px;
+            margin-bottom: 5px;
+            background: #f8f9fa;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .session-item:hover {
+            background: #e9ecef;
+        }
+        .session-item.selected {
+            background: #667eea;
+            color: white;
+        }
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-left: 8px;
+        }
+        .badge-success {
+            background: #d1fae5;
+            color: #059669;
+        }
+        .badge-danger {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+        .badge-warning {
+            background: #fef3c7;
+            color: #d97706;
+        }
+        .badge-info {
+            background: #dbeafe;
+            color: #2563eb;
+        }
+        pre {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 12px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>🔧 Webhook Testing Tool</h1>
+            <p class="subtitle">Simulate webhooks for testing timeout and declined scenarios</p>
+            
+            <div class="info-box">
+                <strong>📋 Instructions:</strong>
+                <ol style="margin-left: 20px; margin-top: 10px;">
+                    <li>First, create a KYC session using the main dashboard</li>
+                    <li>Enter the reference ID below or select from recent sessions</li>
+                    <li>Choose the event type you want to simulate</li>
+                    <li>Click "Simulate Webhook" to send the test webhook</li>
+                    <li>View results and check the database/logs</li>
+                </ol>
+            </div>
+
+            <h2>Simulate Webhook</h2>
+            
+            <form id="webhookForm">
+                <div class="form-group">
+                    <label for="reference">Reference ID *</label>
+                    <input type="text" id="reference" name="reference" placeholder="ref-1234567890-abc123" required>
+                    <button type="button" class="button button-secondary" onclick="loadRecentSessions()" style="margin-top: 10px;">
+                        📋 Load Recent Sessions
+                    </button>
+                    <div id="sessionsList" class="sessions-list" style="display: none;"></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="event">Event Type *</label>
+                    <select id="event" name="event" required>
+                        <option value="">-- Select Event --</option>
+                        <optgroup label="Timeout Events">
+                            <option value="request.timeout">Request Timeout</option>
+                            <option value="verification.timeout">Verification Timeout</option>
+                        </optgroup>
+                        <optgroup label="Declined Events">
+                            <option value="verification.declined">Verification Declined</option>
+                        </optgroup>
+                        <optgroup label="Other Events">
+                            <option value="request.pending">Request Pending</option>
+                            <option value="verification.accepted">Verification Accepted</option>
+                            <option value="verification.cancelled">Verification Cancelled</option>
+                        </optgroup>
+                    </select>
+                </div>
+
+                <div class="form-group" id="declinedReasonGroup" style="display: none;">
+                    <label for="declinedReason">Declined Reason (Optional)</label>
+                    <textarea id="declinedReason" name="declinedReason" placeholder="e.g., Document verification failed, Photo mismatch, etc."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="skipSignatureCheck" name="skipSignatureCheck">
+                        Skip Signature Verification (for testing only)
+                    </label>
+                </div>
+
+                <button type="submit" class="button">🚀 Simulate Webhook</button>
+                <button type="button" class="button button-secondary" onclick="viewResults()">📊 View Results</button>
+                <a href="/" class="button button-secondary">🏠 Back to Dashboard</a>
+            </form>
+
+            <div class="loading" id="loading">
+                <p>⏳ Processing webhook simulation...</p>
+            </div>
+
+            <div class="results" id="results"></div>
+        </div>
+
+        <div class="card">
+            <h2>📚 Testing Guide</h2>
+            <div class="info-box success">
+                <strong>✅ Simulated Testing:</strong>
+                <p style="margin-top: 10px;">Use this tool to simulate webhooks instantly. Perfect for testing timeout and declined scenarios without waiting for real events.</p>
+            </div>
+            <div class="info-box warning">
+                <strong>⚠️ Real Testing:</strong>
+                <p style="margin-top: 10px;">For real webhook testing, you need to:</p>
+                <ol style="margin-left: 20px; margin-top: 10px;">
+                    <li>Set up ngrok tunnel (server should auto-configure)</li>
+                    <li>Configure ShuftiPro dashboard with your ngrok webhook URL</li>
+                    <li>Create a real verification session</li>
+                    <li>Wait for timeout or submit invalid documents for declined</li>
+                    <li>Monitor logs in <code>logs/kyc/webhooks/</code></li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('webhookForm');
+        const eventSelect = document.getElementById('event');
+        const declinedReasonGroup = document.getElementById('declinedReasonGroup');
+        const resultsDiv = document.getElementById('results');
+        const loadingDiv = document.getElementById('loading');
+        const referenceInput = document.getElementById('reference');
+
+        // Show/hide declined reason field
+        eventSelect.addEventListener('change', function() {
+            if (this.value === 'verification.declined') {
+                declinedReasonGroup.style.display = 'block';
+            } else {
+                declinedReasonGroup.style.display = 'none';
+            }
+        });
+
+        // Form submission
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const reference = referenceInput.value.trim();
+            const event = eventSelect.value;
+            const declinedReason = document.getElementById('declinedReason').value.trim();
+            const skipSignatureCheck = document.getElementById('skipSignatureCheck').checked;
+
+            if (!reference || !event) {
+                alert('Please fill in all required fields');
+                return;
+            }
+
+            loadingDiv.classList.add('show');
+            resultsDiv.classList.remove('show');
+
+            try {
+                const response = await fetch('/kyc/test/webhook/simulate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        reference,
+                        event,
+                        declinedReason: declinedReason || undefined,
+                        skipSignatureCheck
+                    })
+                });
+
+                const data = await response.json();
+                loadingDiv.classList.remove('show');
+                resultsDiv.classList.add('show');
+
+                if (data.ok) {
+                    displaySuccess(data);
+                } else {
+                    displayError(data);
+                }
+            } catch (error) {
+                loadingDiv.classList.remove('show');
+                resultsDiv.classList.add('show');
+                displayError({ error: error.message });
+            }
+        });
+
+        function displaySuccess(data) {
+            const html = `
+                <div class="result-item success">
+                    <div class="result-label">✅ Webhook Simulation Successful</div>
+                    <div class="result-value">
+                        <strong>Reference:</strong> ${data.reference}<br>
+                        <strong>Event:</strong> ${data.event}<br>
+                        <strong>Status:</strong> ${data.updatedStatus || 'N/A'}<br>
+                        <strong>Timestamp:</strong> ${data.timestamp}
+                    </div>
+                </div>
+                <div class="result-item">
+                    <div class="result-label">Processing Result</div>
+                    <pre>${JSON.stringify(data.result, null, 2)}</pre>
+                </div>
+                <div class="result-item">
+                    <div class="result-label">Payload Sent</div>
+                    <pre>${JSON.stringify(data.payload, null, 2)}</pre>
+                </div>
+                <div style="margin-top: 20px;">
+                    <button class="button button-success" onclick="viewResults('${data.reference}')">📊 View All Results</button>
+                    <a href="/kyc/shufti/status/${data.reference}" class="button button-secondary" target="_blank">🔍 View Status</a>
+                    <a href="/kyc/shufti/webhook/payloads/${data.reference}" class="button button-secondary" target="_blank">📋 View Webhooks</a>
+                </div>
+            `;
+            resultsDiv.innerHTML = html;
+        }
+
+        function displayError(data) {
+            const html = `
+                <div class="result-item error">
+                    <div class="result-label">❌ Error</div>
+                    <div class="result-value">${data.error || 'Unknown error occurred'}</div>
+                    ${data.details ? `<pre>${JSON.stringify(data.details, null, 2)}</pre>` : ''}
+                </div>
+            `;
+            resultsDiv.innerHTML = html;
+        }
+
+        async function loadRecentSessions() {
+            try {
+                const response = await fetch('/kyc/shufti/sessions?limit=10');
+                const data = await response.json();
+                
+                const sessionsList = document.getElementById('sessionsList');
+                if (data.sessions && data.sessions.length > 0) {
+                    sessionsList.innerHTML = data.sessions.map(session => `
+                        <div class="session-item" onclick="selectSession('${session.reference}', '${session.status}')">
+                            <strong>${session.reference}</strong>
+                            <span class="badge badge-${getStatusBadgeClass(session.status)}">${session.status}</span>
+                            <br><small>${session.userId} - ${new Date(session.createdAt).toLocaleString()}</small>
+                        </div>
+                    `).join('');
+                    sessionsList.style.display = 'block';
+                } else {
+                    sessionsList.innerHTML = '<p style="padding: 10px; color: #666;">No sessions found</p>';
+                    sessionsList.style.display = 'block';
+                }
+            } catch (error) {
+                alert('Error loading sessions: ' + error.message);
+            }
+        }
+
+        function selectSession(reference, status) {
+            referenceInput.value = reference;
+            document.getElementById('sessionsList').style.display = 'none';
+            
+            // Auto-select appropriate event based on status
+            if (status.includes('timeout')) {
+                eventSelect.value = status;
+            } else if (status === 'verification.declined') {
+                eventSelect.value = 'verification.declined';
+                declinedReasonGroup.style.display = 'block';
+            }
+        }
+
+        function getStatusBadgeClass(status) {
+            if (status.includes('accepted')) return 'success';
+            if (status.includes('declined')) return 'danger';
+            if (status.includes('timeout')) return 'warning';
+            if (status.includes('pending')) return 'info';
+            return 'info';
+        }
+
+        async function viewResults(reference) {
+            const ref = reference || referenceInput.value.trim();
+            if (!ref) {
+                alert('Please enter a reference ID');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/kyc/test/webhook/results/${ref}`);
+                const data = await response.json();
+
+                if (response.ok) {
+                    displayResults(data);
+                } else {
+                    alert('Error: ' + (data.error || 'Failed to fetch results'));
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+
+        function displayResults(data) {
+            const html = `
+                <h2>📊 Test Results for ${data.reference}</h2>
+                
+                <div class="result-item">
+                    <div class="result-label">Summary</div>
+                    <div class="result-value">
+                        <strong>Total Webhooks:</strong> ${data.summary.totalWebhooks}<br>
+                        <strong>Simulated:</strong> ${data.summary.simulatedWebhooks}<br>
+                        <strong>Real:</strong> ${data.summary.realWebhooks}<br>
+                        <strong>Latest Event:</strong> ${data.summary.latestEvent || 'N/A'}<br>
+                        <strong>Latest Event At:</strong> ${data.summary.latestEventAt || 'N/A'}
+                    </div>
+                </div>
+
+                <div class="result-item">
+                    <div class="result-label">Current Status</div>
+                    <div class="result-value">
+                        <strong>Status:</strong> ${data.meta.status}<br>
+                        <strong>Last Event:</strong> ${data.meta.lastEvent}<br>
+                        <strong>User ID:</strong> ${data.meta.userId}<br>
+                        <strong>Email:</strong> ${data.meta.userEmail}
+                    </div>
+                </div>
+
+                ${data.webhookEvents.length > 0 ? `
+                    <div class="result-item">
+                        <div class="result-label">Webhook Events (${data.webhookEvents.length})</div>
+                        ${data.webhookEvents.map((event, idx) => `
+                            <div style="margin-top: 10px; padding: 10px; background: #f8f9fa; border-radius: 4px;">
+                                <strong>#${idx + 1}</strong> 
+                                <span class="badge badge-${event.isSimulated ? 'warning' : 'info'}">${event.isSimulated ? 'SIMULATED' : 'REAL'}</span>
+                                <span class="badge badge-${getStatusBadgeClass(event.event)}">${event.event}</span><br>
+                                <small>Received: ${new Date(event.receivedAt).toLocaleString()}</small>
+                            </div>
+                        `).join('')}
+                    </div>
+                ` : ''}
+
+                <div style="margin-top: 20px;">
+                    <a href="/kyc/shufti/status/${data.reference}" class="button button-secondary" target="_blank">🔍 View Full Status</a>
+                    <a href="/kyc/shufti/webhook/payloads/${data.reference}" class="button button-secondary" target="_blank">📋 View All Webhooks</a>
+                </div>
+            `;
+            resultsDiv.innerHTML = html;
+            resultsDiv.classList.add('show');
+        }
+    </script>
+</body>
+</html>
+
+
+
+
+
+
